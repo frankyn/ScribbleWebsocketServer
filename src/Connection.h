@@ -5,6 +5,8 @@
 #ifndef CONNECTION_HEADER
 #define CONNECTION_HEADER
 
+namespace scribble {
+
 /*
     Connection:
         One client socket plus the protocol that frames its messages.
@@ -52,5 +54,7 @@ private:
     TCPClient socket;
     WSProtocol *protocol;
 };
+
+}  // namespace scribble
 
 #endif

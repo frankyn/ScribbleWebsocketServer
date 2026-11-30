@@ -7,6 +7,8 @@
 #ifndef CHANNEL_SELECTOR_HEADER
 #define CHANNEL_SELECTOR_HEADER
 
+namespace scribble {
+
 /*
 	ChannelSelector:
 		Takes accepted sockets from the queue, performs the protocol handshake
@@ -39,5 +41,7 @@ private:
     ChannelDirectory &channels;
     std::chrono::milliseconds handshakeTimeout;
 };
+
+}  // namespace scribble
 
 #endif

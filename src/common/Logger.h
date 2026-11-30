@@ -4,6 +4,8 @@
 #include <string>
 #include <mutex>
 
+namespace scribble {
+
 using LogString = std::string;
 
 /*
@@ -48,5 +50,8 @@ private:
     LogSink *sink;
 };
 
-#define Log(o) Logger::Instance()->print(o)
+#define Log(o) ::scribble::Logger::Instance()->print(o)
+
+}  // namespace scribble
+
 #endif

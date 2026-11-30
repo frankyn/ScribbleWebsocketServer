@@ -1,6 +1,8 @@
 #include "Console.h"
 #include <utility>
 
+namespace scribble {
+
 Console::Console(std::istream &in, std::ostream &out) : in(in), out(out) {
 }
 
@@ -47,3 +49,5 @@ void Console::printHelp() {
     }
     out << "quit - exit program\n" << std::endl;
 }
+
+}  // namespace scribble

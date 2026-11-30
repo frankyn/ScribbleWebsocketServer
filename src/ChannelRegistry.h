@@ -6,6 +6,8 @@
 #include <string>
 #include "ChannelInterfaces.h"
 
+namespace scribble {
+
 /*
     ChannelRegistry:
         Owns the running channels, keyed by channel key. Thread-safe: the
@@ -46,5 +48,7 @@ private:
     std::mutex lock;
     ChannelMap channels;
 };
+
+}  // namespace scribble
 
 #endif

@@ -12,6 +12,8 @@
 #ifndef SOCKET_CLASS_HEADER
 #define SOCKET_CLASS_HEADER
 
+namespace scribble {
+
 class SocketClass {
 public:
     SocketClass();
@@ -39,5 +41,7 @@ private:;
 
     int newSocket(int, int, int);
 };
+
+}  // namespace scribble
 
 #endif

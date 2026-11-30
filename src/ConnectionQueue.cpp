@@ -1,6 +1,8 @@
 #include <chrono>
 #include "ConnectionQueue.h"
 
+namespace scribble {
+
 void ConnectionQueue::push(int desc) {
     {
         std::lock_guard<std::mutex> guard(lock);
@@ -24,3 +26,5 @@ size_t ConnectionQueue::size() {
     std::lock_guard<std::mutex> guard(lock);
     return waiting.size();
 }
+
+}  // namespace scribble

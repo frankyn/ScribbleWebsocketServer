@@ -4,6 +4,8 @@
 #include "./scriptloader/ScriptLoader.h"
 #include "ChannelInterfaces.h"
 
+namespace scribble {
+
 /*
     ChannelLuaBindings:
         Exposes ChannelActions to a Lua script as global functions:
@@ -40,5 +42,7 @@ public:
 private:
     std::vector<std::string> libraries;
 };
+
+}  // namespace scribble
 
 #endif

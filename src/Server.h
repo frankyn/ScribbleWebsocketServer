@@ -12,6 +12,8 @@
 #include "ConnectionQueue.h"
 #include "ServerConfig.h"
 
+namespace scribble {
+
 /*
     ServerStatus:
         Read-only view of the server used by the console.
@@ -62,5 +64,7 @@ private:
     std::vector<ChannelSelector *> selectors;
     TCPListener listenerSocket;
 };
+
+}  // namespace scribble
 
 #endif

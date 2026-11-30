@@ -49,7 +49,8 @@ console:
 
 # Design
 
-Concrete choices (MySQL, Lua, RFC 6455) are made only in `main.cpp`; the rest
+All project code is in `namespace scribble` (vendored `sha1`/`base64` and
+`main()` stay global). Concrete choices (MySQL, Lua, RFC 6455) are made only in `main.cpp`; the rest
 of the server depends on small interfaces:
 
 | Component | Responsibility | Depends on |

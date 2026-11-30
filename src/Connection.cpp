@@ -1,6 +1,8 @@
 #include <random>
 #include "Connection.h"
 
+namespace scribble {
+
 Connection::Connection(int desc, WSProtocol *proto)
         : uniqueID(generateID(10)), socket(desc), protocol(proto) {
 }
@@ -83,3 +85,5 @@ bool Connection::nextMessage(std::string &message) {
     message = protocol->decode(packet);
     return true;
 }
+
+}  // namespace scribble

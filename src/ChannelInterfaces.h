@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+namespace scribble {
+
 class Connection;
 
 /*
@@ -82,5 +84,7 @@ public:
     // (caller keeps ownership) if no such channel exists.
     virtual bool route(const std::string &channel, Connection *connection) = 0;
 };
+
+}  // namespace scribble
 
 #endif

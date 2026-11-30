@@ -2,6 +2,8 @@
 #include "ChannelSelector.h"
 #include "Connection.h"
 
+namespace scribble {
+
 // How long a selector waits for a socket before re-checking for shutdown.
 static const int QUEUE_POLL_MS = 500;
 
@@ -86,3 +88,5 @@ void ChannelSelector::handle(int desc) {
     connection->close();
     delete connection;  // Protocol is freed within ~Connection()
 }
+
+}  // namespace scribble
