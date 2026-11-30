@@ -19,6 +19,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <mutex>
+#include "../Channel.h"
 #include "../ChannelInterfaces.h"
 #include "../ChannelRegistry.h"
 #include "../ChannelSelector.h"
@@ -29,6 +31,39 @@
 #include "../protocols/rfc_6455/RFC_6455.h"
 
 // ---- Fakes ---------------------------------------------------------------
+
+// Records the events a Channel sends to its script. Called from the
+// channel thread and read from the test thread, so it locks.
+class RecordingScript : public ScriptEngine {
+public:
+    int loadText(std::string) { return 0; }
+
+    void call(std::string function) { call(function, SLArg()); }
+
+    void call(std::string function, SLArg args) {
+        std::lock_guard<std::mutex> guard(lock);
+        std::string line = function;
+        for (const std::string &arg : args) {
+            line += "|" + arg;
+        }
+        calls.push_back(line);
+    }
+
+    std::vector<std::string> messages() {
+        std::lock_guard<std::mutex> guard(lock);
+        std::vector<std::string> out;
+        for (const std::string &line : calls) {
+            if (line.rfind("onMessage|", 0) == 0) {
+                out.push_back(line.substr(line.find('|', 10) + 1));
+            }
+        }
+        return out;
+    }
+
+private:
+    std::mutex lock;
+    std::vector<std::string> calls;
+};
 
 class MemoryLogSink : public LogSink {
 public:
@@ -386,6 +421,94 @@ void selectorClosesUnroutableConnections() {
     ::close(fds[1]);
 }
 
+void selectorTimesOutSilentClients() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(100));
+
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    auto started = std::chrono::steady_clock::now();
+    selector.handle(fds[0]);  // client sends nothing
+    assert(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+
+    assert(directory.routed.empty());
+    char byte;
+    assert(::recv(fds[1], &byte, 1, 0) == 0);  // server hung up
+    ::close(fds[1]);
+}
+
+void selectorReadsHandshakeSplitAcrossPackets() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory);
+
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    std::thread client([&] {
+        size_t half = HANDSHAKE.size() / 2;
+        ::send(fds[1], HANDSHAKE.c_str(), half, 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::send(fds[1], HANDSHAKE.c_str() + half, HANDSHAKE.size() - half, 0);
+    });
+    selector.handle(fds[0]);
+    client.join();
+
+    assert(directory.routed.size() == 1);
+    assert(directory.routed[0].first == "chat");
+    ::close(fds[1]);
+}
+
+void sendToClosedPeerReturnsError() {
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    ::close(fds[1]);
+
+    // Without MSG_NOSIGNAL this raises SIGPIPE and ends the process.
+    assert(connection.sendMessage("anyone there?") == -1);
+}
+
+void channelReadsWholeBurstFromOneEvent() {
+    RecordingScript *script = new RecordingScript();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, script);
+    channel.start();
+
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    channel.addConnection(new Connection(fds[0], new RFC_6455()));
+
+    // Three 5000-byte messages in one write: well over one 4 KB read, and
+    // edge-triggered epoll reports the data only once.
+    RFC_6455 codec;
+    std::string burst;
+    for (char c : std::string("abc")) {
+        burst += codec.encode(std::string(5000, c));
+    }
+    assert(::send(fds[1], burst.c_str(), burst.size(), 0) == (ssize_t) burst.size());
+
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (script->messages().size() < 3 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    std::vector<std::string> received = script->messages();
+    assert(received.size() == 3);
+    assert(received[0] == std::string(5000, 'a'));
+    assert(received[2] == std::string(5000, 'c'));
+
+    // Client hang-up is noticed and the connection removed.
+    ::close(fds[1]);
+    deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (channel.usersConnected() > 0 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    assert(channel.usersConnected() == 0);
+    channel.stop();
+}
+
 void selectorThreadStopsPromptly() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -440,6 +563,10 @@ int main() {
     RUN(synchronizerSkipsChannelsThatFailToCreate);
     RUN(selectorRoutesAfterHandshake);
     RUN(selectorClosesUnroutableConnections);
+    RUN(selectorTimesOutSilentClients);
+    RUN(selectorReadsHandshakeSplitAcrossPackets);
+    RUN(sendToClosedPeerReturnsError);
+    RUN(channelReadsWholeBurstFromOneEvent);
     RUN(selectorThreadStopsPromptly);
     RUN(consoleRunsRegisteredCommands);
 

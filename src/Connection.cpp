@@ -43,6 +43,14 @@ int Connection::recv(void *buffer, size_t len) {
     return socket.recv(buffer, len);
 }
 
+int Connection::recvNonBlocking(void *buffer, size_t len) {
+    return socket.recv(buffer, len, MSG_DONTWAIT);
+}
+
+bool Connection::setReceiveTimeout(std::chrono::milliseconds timeout) {
+    return socket.setReceiveTimeout(timeout);
+}
+
 int Connection::send(const void *buffer, size_t len) {
     return socket.send(buffer, len);
 }

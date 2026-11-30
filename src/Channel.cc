@@ -108,19 +108,30 @@ void Channel::readFrom(Connection *conn) {
         return;
     }
 
-    char buffer[1024];
-    int buffer_len = conn->recv(buffer, sizeof(buffer));
-    if (buffer_len < 0 && (errno == EAGAIN || errno == EINTR)) {
-        return;
-    }
-    if (buffer_len <= 0) {
+    // Sockets are registered edge-triggered: epoll reports new data once,
+    // so read until the socket would block or everything after this event
+    // would wait for the client's next send.
+    char buffer[4096];
+    while (true) {
+        int buffer_len = conn->recvNonBlocking(buffer, sizeof(buffer));
+        if (buffer_len > 0) {
+            // Add incoming data for Connection to its own personal buffer.
+            conn->appendIncoming(std::string(buffer, buffer_len));
+            continue;
+        }
+        if (buffer_len < 0 && errno == EINTR) {
+            continue;
+        }
+        if (buffer_len < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            break;
+        }
+        // 0: orderly shutdown by the client; other errors: connection lost.
         Log("User disconnected");
+        dispatchMessages(conn);  // deliver anything that arrived first
         pendingRemovals.push_back(conn->getID());
         return;
     }
 
-    // Add incoming data for Connection to its own personal buffer.
-    conn->appendIncoming(std::string(buffer, buffer_len));
     dispatchMessages(conn);
 }
 
