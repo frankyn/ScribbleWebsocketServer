@@ -1,70 +1,55 @@
-s#include "ThreadClass.h"
+#include "ThreadClass.h"
+#include <cstring>
 
-ThreadClass::ThreadClass() {/*Constructor*/
+ThreadClass::ThreadClass()
+        : argument(NULL), started(false), running(false), stopRequested(false) {
     pthread_attr_init(&threadAttributes);
     pthread_attr_setdetachstate(&threadAttributes, PTHREAD_CREATE_JOINABLE);
-    setStatus(false);
 }
 
-ThreadClass::~ThreadClass() {/*Destructor*/
-    argument = NULL;
+ThreadClass::~ThreadClass() {
     pthread_attr_destroy(&threadAttributes);
 }
 
 int ThreadClass::Start(void *arg) {
-    if (!getStatus()) {
-        setArg(arg);
-        threadRet = pthread_create(&threadID, &threadAttributes, EntryPoint, (void *) this);
-        if (threadRet == -1) {
-            switch (errno) {
-                case EAGAIN:
-                    //Insufficient memory to create another thread.
-                    break;
-                case ENOMEM:
-                    //Insufficient memory for the thread's stack.
-                    break;
-                case EINVAL:
-                    //Invalid attr
-                    break;
-            }
-            exit(0);
-        } else {
-            return 1;
-        }
+    if (started) {
+        return 0;
     }
-    return 0;
+    argument = arg;
+    stopRequested = false;
+    int err = pthread_create(&threadID, &threadAttributes, EntryPoint, (void *) this);
+    if (err != 0) {
+        Log("Thread: unable to start thread: " + std::string(strerror(err)));
+        return 0;
+    }
+    started = true;
+    return 1;
 }
 
 void ThreadClass::Wait() {
-    pthread_join(threadID, 0);
+    if (started) {
+        pthread_join(threadID, 0);
+        started = false;
+    }
 }
 
-void ThreadClass::setStatus(bool status) {
-    running = status;
+void ThreadClass::RequestStop() {
+    stopRequested = true;
 }
 
-bool ThreadClass::getStatus() {
+bool ThreadClass::StopRequested() const {
+    return stopRequested;
+}
+
+bool ThreadClass::IsRunning() const {
     return running;
 }
 
-void ThreadClass::setArg(void *arg) {
-    argument = arg;
-}
-
-void *ThreadClass::getArg() {
-    return argument;
-}
-
 void *ThreadClass::EntryPoint(void *threadObject) {
-    ThreadClass *threadPointer = (ThreadClass *) threadObject;
-    threadPointer->setStatus(true);
-    threadPointer->Run();
-    threadPointer->setStatus(false);
-    pthread_exit(NULL);
-}
-
-int ThreadClass::Run() {
-    Setup();
-    Execute(getArg());
-    return 0;
+    ThreadClass *self = (ThreadClass *) threadObject;
+    self->running = true;
+    self->Setup();
+    self->Execute(self->argument);
+    self->running = false;
+    return NULL;
 }

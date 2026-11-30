@@ -1,76 +1,57 @@
 #include "ChannelSelector.h"
+#include "Connection.h"
 
-ChannelSelector::ChannelSelector(ConnectionsWaiting *waiting, std::map<std::string, Channel *> *masterChannelList) {
-    connectionsWaiting = waiting;
-    channels = masterChannelList;
-    status = 1;
-    ThreadClass::Start(this);
+// How long a selector waits for a socket before re-checking for shutdown.
+static const int QUEUE_POLL_MS = 500;
+
+ChannelSelector::ChannelSelector(ConnectionQueue &queue,
+                                 WSProtocolFactory &protocols,
+                                 ChannelDirectory &channels)
+        : queue(queue), protocols(protocols), channels(channels) {
 }
 
 ChannelSelector::~ChannelSelector() {
-    ThreadClass::Wait();
-    channels = NULL;
-}
-
-void ChannelSelector::setStatus(int s) {
-    status = s;
+    RequestStop();
+    Wait();
 }
 
 void ChannelSelector::Setup() {
-
+    Log("Channel Selector: started");
 }
 
 void ChannelSelector::Execute(void *arg) {
-    while (status) {
-        char buffer[1024] = {0};
-        int bytes = 0, desc = 0;
-        WSAttributes attributes;
-        Connection *newConnection = NULL;
-        WSProtocol *protocol = NULL;
-        Log("Channel Selector: started");
-        while (status) {
-            if (connectionsWaiting->wait()) {//Needs to have a timeout.
-                continue;
-            }
-            connectionsWaiting->lock();
-            desc = connectionsWaiting->get();
-            connectionsWaiting->unlock();
-            Log ("Channel Selector: new connection");
-            protocol = new RFC_6455();
-            newConnection = new Connection(desc, protocol);
-            Log ("Channel Selector: waiting for handshake");
-            bytes = newConnection->recv(buffer, sizeof(buffer) / sizeof(char));
-            Log ("Channel Selector: handshake checking");
-            if (bytes > 0) {
-                Log ("Channel Selector: handshake received");
-                if (newConnection->handshake(buffer, &attributes) == 0) {
-                    /*
-                    std::cout<<"[Version] " << attributes.version << std::endl;
-                    std::cout<<"[Channel] " << attributes.channel << std::endl;
-                    std::cout<<"[Response] " << std::endl << attributes.response << std::endl;
-                    */
-                    //std::cout<<"[Channel] " << attributes.channel << std::endl;
-                    newConnection->send(attributes.response.c_str(), attributes.response.length());
-                    if (channels->find(attributes.channel) != channels->end()) {
-                        //std::cout<< "Connection sent to: " << attributes.channel<<std::endl;
-                        Log ("Channel Selector: Connection sent to: " + attributes.channel);
-                        (*channels)[attributes.channel]->addConnection(newConnection);
-                    } else {
-                        Log ("Channel Selector: Channel Not found");
-                        newConnection->close();
-                        //delete newConnection;//Protocol is freed within Connection()
-                        //newConnection = NULL;
-                        //protocol = NULL;
-                    }
-                    continue;
-                }
-                Log ("Channel Selector: unable to find protocol");
-            }
-
-            //delete newConnection;//Protocol is freed within Connection()
-            //newConnection = NULL;
-            //protocol = NULL;
+    while (!StopRequested()) {
+        int desc = 0;
+        if (queue.pop(desc, QUEUE_POLL_MS)) {
+            handle(desc);
         }
-        break;
     }
+}
+
+void ChannelSelector::handle(int desc) {
+    Log("Channel Selector: new connection");
+    Connection *connection = new Connection(desc, protocols.create());
+
+    Log("Channel Selector: waiting for handshake");
+    char buffer[1024];
+    int bytes = connection->recv(buffer, sizeof(buffer));
+
+    Log("Channel Selector: handshake checking");
+    if (bytes > 0) {
+        Log("Channel Selector: handshake received");
+        WSAttributes attributes;
+        if (connection->handshake(std::string(buffer, bytes), &attributes) == 0) {
+            connection->send(attributes.response.c_str(), attributes.response.length());
+            if (channels.route(attributes.channel, connection)) {
+                Log("Channel Selector: Connection sent to: " + attributes.channel);
+                return;
+            }
+            Log("Channel Selector: Channel Not found");
+        } else {
+            Log("Channel Selector: unable to find protocol");
+        }
+    }
+
+    connection->close();
+    delete connection;  // Protocol is freed within ~Connection()
 }

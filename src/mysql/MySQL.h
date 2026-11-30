@@ -3,11 +3,12 @@
 #include <vector>
 #include <mysql/mysql.h>
 #include "../common/Logger.h"
+#include "Database.h"
 
 #ifndef MYSQL_HEADER
 #define MYSQL_HEADER
 
-class MySQL {
+class MySQL : public Database {
 public:
     MySQL();
 

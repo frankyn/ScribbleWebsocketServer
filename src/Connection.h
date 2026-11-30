@@ -1,4 +1,3 @@
-#include <iostream>
 #include <string>
 #include "./common/TCPClient.h"
 #include "./protocols/WSProtocol.h"
@@ -6,6 +5,12 @@
 #ifndef CONNECTION_HEADER
 #define CONNECTION_HEADER
 
+/*
+    Connection:
+        One client socket plus the protocol that frames its messages.
+        Incoming bytes are buffered here until a full message is available.
+        Takes ownership of the protocol object.
+*/
 class Connection {
 public:
     Connection(int, WSProtocol *);
@@ -22,44 +27,33 @@ public:
 
     int send(const void *buffer, size_t len);
 
+    // Encode a message with this connection's protocol and send it.
+    int sendMessage(const std::string &message);
+
     int close();
 
     int handshake(std::string, WSAttributes *);
 
-    std::string decode(const std::string);
+    // Add bytes read from the socket to the incoming buffer.
+    void appendIncoming(const std::string &data);
 
-    std::string encode(const std::string);
-
-    unsigned long packetLength(const std::string);
-
-    int packetComplete(const std::string);
-
-    int appendBuffer(const std::string);
-
-    int setBuffer(const std::string);
-
-    const std::string getBuffer();
-
-    inline static void gen_random(char *s, const int len) {
-        static const char alphanum[] =
-                "0123456789"
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                "abcdefghijklmnopqrstuvwxyz";
-
-        for (int i = 0; i < len; ++i) {
-            s[i] = alphanum[rand() % (sizeof(alphanum) - 1)];
-        }
-
-        s[len] = 0;
-    }
+    // If the buffer holds a complete message, remove it, decode it into
+    // `message` and return true. Returns false when no complete message is
+    // waiting. A decoded message can be empty (e.g. a control frame).
+    bool nextMessage(std::string &message);
 
 private:
+    Connection(const Connection &);
+
+    Connection &operator=(const Connection &);
+
+    static std::string generateID(int len);
+
     std::string uniqueID;
     std::string buffer;
 
     TCPClient socket;
     WSProtocol *protocol;
-
 };
 
 #endif

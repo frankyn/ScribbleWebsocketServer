@@ -18,7 +18,7 @@ class SocketClass {
 public:
     SocketClass();
 
-    ~SocketClass();
+    virtual ~SocketClass();
 
     int close();
 

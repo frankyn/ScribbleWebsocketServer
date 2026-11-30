@@ -15,6 +15,8 @@ dependencies:
     - make -C src/mysql unit
     - make -C src/protocols/rfc_6455 unit
     - make -C src/scriptloader unit
+    - make -C src unit
+    - make -C src
 
 ## Customize test commands
 test:
@@ -22,3 +24,4 @@ test:
     - ./src/mysql/unit_mysql
     - ./src/protocols/rfc_6455/RFC_6455_Unit_Test
     - ./src/scriptloader/unit_scriptloader
+    - ./src/tests/unit_core

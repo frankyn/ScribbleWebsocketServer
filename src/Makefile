@@ -1,33 +1,48 @@
-include scriptloader/makefile.inc
-include mysql/makefile.inc
+CXX = g++
+CXXFLAGS = -Wall -g -std=c++11 -pthread
+LDLIBS = -pthread -llua5.1 -lmysqlclient
+EXECUTABLE = Scribble
 
-CC=g++
-CFLAGS=-c -Wall -g
-EFLAGS=$(SCRIPTLOADER-EFLAGS) $(SQLSCHEMA-EFLAGS) 
-LDFLAGS= -pthread
-DIRS= scriptloader mysql 
-BUILDDIRS= $(DIRS:%=%)
-SOURCES= main.cpp ./protocols/WSProtocol.h ./protocols/rfc_6455/RFC_6455.h ./protocols/rfc_6455/RFC_6455.cpp ./protocols/rfc_6455/sha1/sha1.h ./protocols/rfc_6455/sha1/sha1.cpp ./protocols/rfc_6455/base64/base64.c ./protocols/rfc_6455/base64/base64.h ./Connection.h ./Connection.cpp ./ConnectionsWaiting.h ./ConnectionsWaiting.cpp ./ChannelSelector.h ./ChannelSelector.cpp ./Channel.h ./Channel.cc ./common/SocketClass.h ./common/SocketClass.cpp ./common/TCPClient.h ./common/TCPClient.cpp ./common/TCPListener.h ./common/TCPListener.cpp ./ListenerClass.cpp ./ListenerClass.h ./common/ThreadClass.cpp ./common/ThreadClass.h ./common/SemaphoreClass.cpp ./common/SemaphoreClass.h ./common/LockClass.cpp ./common/LockClass.h ./common/Logger.cpp ./common/Logger.h
-OBJECTS= $(SOURCES:.cpp=.o)
-EXECUTABLE= Scribble
-SCRIPTLOADER_PATH= $(SCRIPTLOADER:%=scriptloader/%) 
-SQLSCHEMA_PATH = $(SQLSCHEMA:%=mysql/%)
+COMMON = common/Logger.cpp common/SocketClass.cpp common/TCPClient.cpp \
+         common/TCPListener.cpp common/ThreadClass.cpp
+PROTOCOL = protocols/rfc_6455/RFC_6455.cpp protocols/rfc_6455/sha1/sha1.cpp \
+           protocols/rfc_6455/base64/base64.c
+SCRIPTING = scriptloader/ScriptLoader.cc
+STORAGE = mysql/MySQL.cpp
+CORE = Connection.cpp ConnectionQueue.cpp Channel.cc ChannelRegistry.cpp \
+       ChannelSynchronizer.cpp ChannelSelector.cpp ChannelLuaBindings.cpp \
+       DatabaseChannelSource.cpp Console.cpp ServerConfig.cpp Server.cpp
 
-all: $(SOURCES) MAKEALL $(EXECUTABLE)
+SOURCES = main.cpp $(CORE) $(COMMON) $(PROTOCOL) $(SCRIPTING) $(STORAGE)
+OBJECTS = $(addsuffix .o,$(basename $(SOURCES)))
 
-clean: 
-	rm *.o
-	$(MAKE) clean -C scriptloader
-	$(MAKE) clean -C mysql
+# Unit tests that need no database or network.
+TEST_SOURCES = tests/unit_core.cpp Connection.cpp ConnectionQueue.cpp \
+               ChannelRegistry.cpp ChannelSynchronizer.cpp ChannelSelector.cpp \
+               Console.cpp $(COMMON) $(PROTOCOL)
+TEST_OBJECTS = $(addsuffix .o,$(basename $(TEST_SOURCES)))
+
+all: $(EXECUTABLE)
 
 $(EXECUTABLE): $(OBJECTS)
-	$(clean)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(SCRIPTLOADER_PATH) $(SQLSCHEMA_PATH) -o $@ $(EFLAGS)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
-MAKEALL: $(BUILDDIRS)
-	$(MAKE) -C scriptloader
-	$(MAKE) -C mysql
+unit: tests/unit_core
 
-.cpp.o:
-	$(CC) $(CFLAGS) $< -o $@
+tests/unit_core: $(TEST_OBJECTS)
+	$(CXX) $(CXXFLAGS) $^ -o $@ -pthread
 
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+%.o: %.cc
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+# base64.c is C++ (it uses std::string).
+%.o: %.c
+	$(CXX) $(CXXFLAGS) -x c++ -c $< -o $@
+
+clean:
+	rm -f $(OBJECTS) $(TEST_OBJECTS) $(EXECUTABLE) tests/unit_core
+
+.PHONY: all unit clean

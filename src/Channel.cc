@@ -1,130 +1,136 @@
+#include <algorithm>
 #include <cassert>
 #include <cerrno>
-#include <cstdio>
-#include <cstdlib>
+#include <unistd.h>
 #include "Channel.h"
 
+typedef std::lock_guard<std::recursive_mutex> StateGuard;
 
-Channel::Channel(int channel_id,
-                 std::string db_key,
-                 std::string channel_name,
-                 std::string script) {
-    this->channelID = channel_id;
-    this->channelDBKey = db_key;
-    this->name = channel_name;
-    scriptFile = script;
-    maxConnections = 1000;
-    eventsList = new epoll_event[maxConnections];
-
-
-    /*Loading in extra libraries*/
-    logicModule.loadLib("lualibs/json.lua");
-    /*Logger LUA API*/
-    logicModule.addProc(&Channel::luaLog, (void *) this, "log");
-    /*Channel LUA API*/
-    logicModule.addProc(&Channel::luaBroadcast,
-                        (void *) this,
-                        "broadcast");
-    logicModule.addProc(&Channel::luaDisconnectUser,
-                        (void *) this,
-                        "disconnectUser");
-    logicModule.addProc(&Channel::luaSendTo, (void *) this, "sendTo");
-
-    this->status = 1;
-    ThreadClass::Start(this);
+Channel::Channel(const ChannelRecord &record, ScriptEngine *script,
+                 unsigned maxConnections)
+        : channelID(record.id),
+          name(record.name),
+          channelDBKey(record.channel),
+          scriptFile(record.script),
+          maxConnections(maxConnections),
+          eventsList(10),
+          logicModule(script) {
+    // Created here rather than on the channel thread so connections can be
+    // added as soon as the channel exists.
+    eventFD = epoll_create(10);
+    assert(eventFD != -1);
 }
 
 Channel::~Channel() {
+    stop();
+
+    std::map<std::string, Connection *>::iterator it;
+    for (it = connections.begin(); it != connections.end(); ++it) {
+        it->second->close();
+        delete it->second;
+    }
     connections.clear();
+
+    ::close(eventFD);
+    delete logicModule;
+}
+
+void Channel::start() {
+    Log("Channel " + this->name + " is being setup");
+    {
+        StateGuard guard(stateLock);
+        logicModule->loadText(this->scriptFile);
+        logicModule->call("init");
+    }
+    ThreadClass::Start(this);
+}
+
+void Channel::stop() {
+    RequestStop();
+    Wait();
 }
 
 int Channel::usersConnected() {
+    StateGuard guard(stateLock);
     return connections.size();
 }
 
-void Channel::setStatus(int status) {
-    this->status = status;
-}
-
 std::string Channel::currentScript() {
-    return scriptFile;
+    StateGuard guard(stateLock);
+    return scriptUpdate.empty() ? scriptFile : scriptUpdate;
 }
 
-int Channel::updateScript(std::string script) {
+void Channel::updateScript(const std::string &script) {
+    StateGuard guard(stateLock);
     scriptUpdate = script;
-    return 1;
 }
 
 void Channel::Setup() {
-    Log("Channel " + this->name + " is being setup");
-
-    eventFD = epoll_create(10);
-    assert(eventFD != -1);
-
-    logicModule.loadText(this->scriptFile);
-    logicModule.call("init");
 }
 
 void Channel::Execute(void *arg) {
-    Connection *conn;
-    std::string msgTemp = "";
-    int buffer_len = 0;
-    char buffer[1024] = {0};
-
     Log("Channel " + this->name + " ready...");
 
-    while (status) {
-        buffer_len = 0;
-        conn = NULL;
-
-        eventsOccuring = epoll_wait(eventFD, eventsList, 10, 30);
+    while (!StopRequested()) {
+        int eventsOccuring = epoll_wait(eventFD, &eventsList[0], eventsList.size(), 30);
+        if (eventsOccuring == -1 && errno == EINTR) {
+            continue;
+        }
         // error occured...
         assert(eventsOccuring != -1);
 
-        // No file descriptor became ready
-        if (eventsOccuring == 0) {
-            continue;
-        }
-
+        // Removals requested from onBeat/onConnect are also applied here
+        // when no file descriptor became ready.
+        StateGuard guard(stateLock);
         for (int ce = 0; ce < eventsOccuring; ++ce) {
-            conn = (Connection *) eventsList[ce].data.ptr;
-            if ((buffer_len = conn->recv(buffer, sizeof(buffer) - 1)) == 0) {
-                Log("User disconnected");
-                removeConnection(conn->getID());
-                continue;
-            } else {
-                // Add incoming data for Connection to its own personal buffer.
-                conn->appendBuffer(std::string(buffer, buffer_len));
-                unsigned long msgLength = conn->packetLength(conn->getBuffer());
-
-                if (msgLength != 0 && conn->packetComplete(conn->getBuffer())) {
-                    // We have a complete packet waiting for us so we need clear it from the buffer.
-                    msgTemp = conn->getBuffer().substr(0, msgLength);
-                    conn->setBuffer(conn->getBuffer().substr(msgLength));
-                    // If incoming message is not empty then transmit to logicModule
-                    // decode and check if not empty
-                    msgTemp = conn->decode(msgTemp);
-
-                    if (!msgTemp.empty()) {
-                        // pass decoded message to logicModule script
-                        SLArg args;
-                        args.push_back(conn->getID());
-                        args.push_back(msgTemp);
-                        logicModule.call("onMessage", args);
-                    }
-                }
-            }
+            readFrom((Connection *) eventsList[ce].data.ptr);
         }
-        // Last thing to do before end of loop
-        handleConnectionBuffers();
+        processPendingRemovals();
+    }
+}
+
+void Channel::readFrom(Connection *conn) {
+    // Skip connections a script already asked to remove.
+    if (std::find(pendingRemovals.begin(), pendingRemovals.end(),
+                  conn->getID()) != pendingRemovals.end()) {
+        return;
+    }
+
+    char buffer[1024];
+    int buffer_len = conn->recv(buffer, sizeof(buffer));
+    if (buffer_len < 0 && (errno == EAGAIN || errno == EINTR)) {
+        return;
+    }
+    if (buffer_len <= 0) {
+        Log("User disconnected");
+        pendingRemovals.push_back(conn->getID());
+        return;
+    }
+
+    // Add incoming data for Connection to its own personal buffer.
+    conn->appendIncoming(std::string(buffer, buffer_len));
+    dispatchMessages(conn);
+}
+
+void Channel::dispatchMessages(Connection *conn) {
+    std::string message;
+    while (conn->nextMessage(message)) {
+        if (!message.empty()) {
+            // pass decoded message to logicModule script
+            SLArg args;
+            args.push_back(conn->getID());
+            args.push_back(message);
+            logicModule->call("onMessage", args);
+        }
     }
 }
 
 void Channel::doBeat() {
+    StateGuard guard(stateLock);
     if (!scriptUpdate.empty()) {
         scriptFile = scriptUpdate;
         scriptUpdate = "";
-        logicModule.loadText(this->scriptFile);
+        logicModule->loadText(this->scriptFile);
         Log("Channel: Reloaded script");
     }
 
@@ -132,84 +138,56 @@ void Channel::doBeat() {
       Giving LUA Module onBeat method will give it life more
       often without giving a user the commanding control.
     */
-    logicModule.call("onBeat");
-
-    // Handle any packets that are ready in the queue.
-    handleConnectionBuffers();
+    logicModule->call("onBeat");
 }
 
-void Channel::handleConnectionBuffers() {
-    std::map<std::string, Connection *>::iterator it;
-    Connection *conn;
-    std::string msgTemp;
-
-    for (it = connections.begin(); it != connections.end(); ++it) {
-        conn = it->second;
-
-        // Call decode if return is empty string buffer isn't ready to be decoded.
-        unsigned long msgLength = conn->packetLength(conn->getBuffer());
-
-        if (msgLength != 0 && conn->packetComplete(conn->getBuffer())) {
-            msgTemp = conn->getBuffer().substr(0, msgLength);
-            conn->setBuffer(conn->getBuffer().substr(msgLength));
-            // If incoming message is not empty then transmit to logicModule
-            //   decode and check if not empty
-            msgTemp = conn->decode(msgTemp);
-
-            if (!msgTemp.empty()) {
-                // pass decoded message to logicModule script
-                SLArg args;
-                args.push_back(conn->getID());
-                args.push_back(msgTemp);
-                logicModule.call("onMessage", args);
-            }
-        }
-    }
-}
-
-int Channel::broadcast(std::string uid, std::string buffer) {
-    std::string msg;
+int Channel::broadcast(const std::string &fromID, const std::string &message) {
+    StateGuard guard(stateLock);
     std::map<std::string, Connection *>::iterator it;
 
     for (it = connections.begin(); it != connections.end(); ++it) {
         // encode message for every connection because the
         //   connection version could be different.
-        if (it->second->getID().compare(uid) != 0) {
-            msg = it->second->encode(buffer);
-            it->second->send(msg.c_str(), msg.length());
+        if (it->first != fromID) {
+            it->second->sendMessage(message);
         }
     }
     return 1;
 }
 
-int Channel::sendTo(std::string uid, std::string buffer) {
-    std::map<std::string, Connection *>::iterator conn = connections.find(uid);
+int Channel::sendTo(const std::string &connectionID, const std::string &message) {
+    StateGuard guard(stateLock);
+    std::map<std::string, Connection *>::iterator conn = connections.find(connectionID);
     if (conn != connections.end()) {
-        std::string msg = conn->second->encode(buffer);
-        conn->second->send(msg.c_str(), msg.length());
+        conn->second->sendMessage(message);
     }
 
     return 1;
 }
 
-void Channel::limitReached(Connection *conn) {
+void Channel::disconnect(const std::string &connectionID) {
+    StateGuard guard(stateLock);
+    pendingRemovals.push_back(connectionID);
+}
+
+void Channel::rejectConnection(Connection *conn) {
     //Disconnect user and send a User limit reached message
-    std::string msg = "User limit reached!";
-    msg = conn->encode(msg);
-    conn->send(msg.c_str(), msg.length());
+    conn->sendMessage("User limit reached!");
     conn->close();
     delete conn;
 }
 
 void Channel::addConnection(Connection *conn) {
+    StateGuard guard(stateLock);
     //Check to see if max connections has been reached.
     if (this->maxConnections <= connections.size()) {
         //If so then disconnect user.
-        limitReached(conn);
+        rejectConnection(conn);
         return;
     }
+
+    epoll_event ev;
     ev.events = EPOLLIN | EPOLLET;
-    ev.data.fd = conn->getSocket();
     ev.data.ptr = (void *) conn;
 
     int ret_val = epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev);
@@ -218,27 +196,37 @@ void Channel::addConnection(Connection *conn) {
     connections.insert(std::pair<std::string, Connection *>(conn->getID(), conn));
     SLArg args;
     args.push_back(conn->getID());
-    logicModule.call("onConnect", args);
+    logicModule->call("onConnect", args);
     Log(getName() + ": Connection has been added");
 }
 
-void Channel::removeConnection(std::string uid) {
-    if (connections.find(uid) != connections.end()) {
-        Connection *conn = connections[uid];
-        SLArg args;
-        args.push_back(uid);
-        logicModule.call("onDisconnect", args);
-
-        int ret_val = epoll_ctl(eventFD, EPOLL_CTL_DEL, conn->getSocket(), NULL);
-        assert(ret_val != -1);
-
-        conn->close();
-        connections.erase(uid); //Connection is closed and free'd
+// Runs only on the channel thread, so a Connection pointer returned by
+// epoll_wait cannot be freed by another thread before it is read.
+void Channel::processPendingRemovals() {
+    // Handlers called below may queue further removals.
+    while (!pendingRemovals.empty()) {
+        std::string id = pendingRemovals.back();
+        pendingRemovals.pop_back();
+        removeConnection(id);
     }
 }
 
-MySQL *Channel::getDB() {
-    return &appDatabase;
+void Channel::removeConnection(const std::string &uid) {
+    std::map<std::string, Connection *>::iterator it = connections.find(uid);
+    if (it == connections.end()) {
+        return;
+    }
+
+    Connection *conn = it->second;
+    connections.erase(it);
+
+    SLArg args;
+    args.push_back(uid);
+    logicModule->call("onDisconnect", args);
+
+    epoll_ctl(eventFD, EPOLL_CTL_DEL, conn->getSocket(), NULL);
+    conn->close();
+    delete conn;
 }
 
 std::string Channel::getName() {
@@ -252,96 +240,3 @@ int Channel::getID() {
 std::string Channel::getDBKey() {
     return this->channelDBKey;
 }
-
-int Channel::luaBroadcast(lua_State *state) {
-    Channel *pthis = (Channel *) lua_touserdata(state, lua_upvalueindex(1));
-    std::string connID = lua_tostring(state, 1);
-    std::string msg = lua_tostring(state, 2);
-
-    pthis->broadcast(connID, msg);
-    return 1;
-};
-
-int Channel::luaDisconnectUser(lua_State *state) {
-    Channel *pthis = (Channel *) lua_touserdata(state, lua_upvalueindex(1));
-    std::string id = lua_tostring(state, -1);
-    pthis->removeConnection(id);
-    return 1;
-};
-
-
-int Channel::luaSendTo(lua_State *state) {
-    Channel *pthis = (Channel *) lua_touserdata(state, lua_upvalueindex(1));
-    std::string connID = lua_tostring(state, 1);
-    std::string msg = lua_tostring(state, 2);
-    pthis->sendTo(connID, msg);
-    return 1;
-};
-
-int Channel::luaLog(lua_State *state) {
-    Log("Lua: " + std::string(lua_tostring(state, -1)));
-    return 1;
-};
-
-// MySQL Extension for LUA
-
-// Story a given value as a string with a key and Channel ID
-int Channel::luaStore(lua_State *state) {
-    Channel *pthis = (Channel *) lua_touserdata(state, lua_upvalueindex(1));
-    MySQL *db = pthis->getDB();
-
-    std::string key = lua_tostring(state, 1);
-    std::string value = lua_tostring(state, 2);
-    std::string dbKey = pthis->getDBKey();
-
-    // Check to see if key is inside database
-    db->query("SELECT * FROM appData WHERE key = '" + key + dbKey + "'");
-    if (db->hasNext()) {
-        // It has values
-        // Update Value
-        if (!db->exec("UPDATE appData SET value = '" +
-                      value + "' WHERE key = '" +
-                      key + dbKey + "'")) {
-            // error
-            lua_pushnumber(state, 0);
-        }
-    } else {
-        // No values found
-        // Insert a new Key with Value
-        if (!db->exec("INSERT INTO appData  ( key, value ) VALUES ( '" +
-                      key + dbKey + "','" + value + "' )")) {
-            // error
-            lua_pushnumber(state, 0);
-        }
-    }
-
-    lua_pushnumber(state, 1);
-    return 1;
-}
-
-// Story a given value as a string with a key and Channel ID
-int Channel::luaGet(lua_State *state) {
-    Channel *pthis = (Channel *) lua_touserdata(state, lua_upvalueindex(1));
-    MySQL *db = pthis->getDB();
-
-    std::string key = lua_tostring(state, 1);
-    std::string value = lua_tostring(state, 2);
-    std::string dbKey = pthis->getDBKey();
-
-    // Check to see if key is inside database
-    if (db->query("SELECT value FROM appData WHERE key = '" +
-                  key + dbKey + "'")) {
-        // error
-        lua_pushnumber(state, 0);
-    }
-    if (db->hasNext()) {
-        std::vector <std::string> data = db->next();
-        lua_pushstring(state, data[0].c_str());
-    } else {
-        //Return successfully
-        lua_pushnumber(state, 1);
-    }
-
-    return 1;
-}
-

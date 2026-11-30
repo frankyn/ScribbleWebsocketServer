@@ -1,8 +1,8 @@
 include makefile.inc
 CC=g++
-CFLAGS=-c -Wall 
+CFLAGS=-c -Wall -std=c++11 -pthread
 EFLAGS= $(SCRIPTLOADER-EFLAGS)
-LDFLAGS= 
+LDFLAGS= -pthread
 UNITSOURCES= unit_scriptloader.cc ../common/Logger.h ../common/Logger.cpp
 SOURCES= ScriptLoader.h ScriptLoader.cc
 OBJECTS = $(SOURCES:.cc=.o)
@@ -13,7 +13,7 @@ all: $(SOURCES) $(OBJECTS)
 
 unit: $(SOURCES) $(UNITSOURCES) $(EXECUTABLE)
 
-clean: 
+clean:
 	rm *.o
 
 $(EXECUTABLE): $(OBJECTS) $(UNITOBJECTS)
