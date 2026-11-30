@@ -31,7 +31,6 @@ int main() {
            0x81 0x85 0x37 0xfa 0x21 0x3d 0x7f 0x9f 0x4d 0x51 0x58
            (contains "Hello")
 
-
     */
     string exampleWSMessage_small = "\x81\x05\x48\x65\x6c\x6c\x6f";
     string exampleWSMessage_small_payload = "Hello";

@@ -10,7 +10,6 @@ extern "C" {
 #include <lua5.1/lauxlib.h>
 }
 
-
 #ifndef SCRIPT_LOADER_HEADER
 #define SCRIPT_LOADER_HEADER
 
@@ -34,27 +33,16 @@ private:
 class ScriptLoader : public ScriptEngine {
 public:
     ScriptLoader();
-
     ~ScriptLoader() override;
-
     void call(const std::string &) override;
-
     void call(const std::string &, const SLArg &) override;
-
     void focusVar(const std::string &);
-
     int load(const std::string &);
-
     int loadText(const std::string &) override;
-
     int loadLib(const std::string &);
-
     int addProc(lua_CFunction, void *, const std::string &);
-
     int getTableValue_int(const std::string &);
-
     int getValue_int(const std::string &);
-
     std::string getTableValue_str(const std::string &);
 
 private:
@@ -64,4 +52,3 @@ private:
 };
 
 #endif
-

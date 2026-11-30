@@ -32,7 +32,6 @@ public:
 
 private:
     void Setup() override;
-
     void Execute() override;
 
     ConnectionQueue &queue;

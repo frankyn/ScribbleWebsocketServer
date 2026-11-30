@@ -1,6 +1,5 @@
 #include "RFC_6455.h"
 
-
 RFC_6455::RFC_6455() = default;
 
 RFC_6455::~RFC_6455() = default;
@@ -126,7 +125,6 @@ unsigned long RFC_6455::packetRealLength(const std::string &input) {
     return 0;
 }
 
-
 /*
         Check packet length:
                 There are 3 different cases for large packet sizes.
@@ -137,7 +135,6 @@ void RFC_6455::packetLength(const std::string &input, WSPacketLength *pcktLen) {
     pcktLen->packetLen = 0;
 
     if (input.empty()) {
-
         return;
     }
     /*

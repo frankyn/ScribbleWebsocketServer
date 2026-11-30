@@ -40,24 +40,17 @@ public:
     std::string getName() override;
 
     std::string currentScript() override;
-
     void updateScript(const std::string &script) override;
-
     void addConnection(Connection *) override;
-
     void doBeat() override;
-
     int usersConnected() override;
-
     void start() override;
-
     void stop() override;
 
     // ChannelActions
     int broadcast(const std::string &fromID, const std::string &message) override;
 
     int sendTo(const std::string &connectionID, const std::string &message) override;
-
     void disconnect(const std::string &connectionID) override;
 
     // Channel information
@@ -70,15 +63,10 @@ private:
     void Setup() override;
 
     void Execute() override;
-
     void readFrom(Connection *);
-
     void dispatchMessages(Connection *);
-
     void removeConnection(const std::string &connectionID);
-
     void processPendingRemovals();
-
     void rejectConnection(Connection *);
 
     int channelID;
@@ -86,12 +74,9 @@ private:
     std::string channelDBKey;
     std::string scriptFile, scriptUpdate;
     unsigned maxConnections;
-
     int eventFD;
     std::vector<epoll_event> eventsList;
-
     ScriptEngine *logicModule;
-
     std::recursive_mutex stateLock;
     std::map<std::string, Connection *> connections;
     // Disconnects requested by scripts or detected on read. Applied by the

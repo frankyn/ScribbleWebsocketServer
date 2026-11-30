@@ -6,17 +6,11 @@
 class TCPClient : public SocketClass {
 public:
     TCPClient();
-
     TCPClient(int);
-
     ~TCPClient() override;
-
     int connect(const char *, const char *);
-
     int recv(void *, size_t len, int flags = 0);
-
     int send(const void *, size_t len);
-
     void *get_in_addr(struct sockaddr *);
 
 private:

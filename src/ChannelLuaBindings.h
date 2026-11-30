@@ -22,11 +22,8 @@ public:
 
 private:
     static int luaLog(lua_State *);
-
     static int luaBroadcast(lua_State *);
-
     static int luaSendTo(lua_State *);
-
     static int luaDisconnectUser(lua_State *);
 };
 
@@ -38,7 +35,6 @@ private:
 class LuaChannelFactory : public ChannelFactory {
 public:
     explicit LuaChannelFactory(const std::vector<std::string> &libraries);
-
     ManagedChannel *create(const ChannelRecord &record) override;
 
 private:

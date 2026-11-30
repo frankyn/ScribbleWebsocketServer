@@ -15,9 +15,7 @@
 class ChannelRegistry : public ChannelDirectory {
 public:
     ChannelRegistry();
-
     ChannelRegistry(const ChannelRegistry &) = delete;
-
     ChannelRegistry &operator=(const ChannelRegistry &) = delete;
 
     // Stops and deletes every channel.
@@ -35,9 +33,7 @@ public:
     bool route(const std::string &channel, Connection *connection) override;
 
     void beatAll();
-
     void stopAll();
-
     int usersConnected();
 
     // Channel display names, one per line.
@@ -47,7 +43,6 @@ public:
 
 private:
     using ChannelMap = std::map<std::string, ManagedChannel *>;
-
     std::mutex lock;
     ChannelMap channels;
 };

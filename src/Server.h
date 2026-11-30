@@ -19,9 +19,7 @@
 class ServerStatus {
 public:
     virtual ~ServerStatus() = default;
-
     virtual int usersConnected() = 0;
-
     virtual std::string availableChannels() = 0;
 };
 
@@ -54,14 +52,12 @@ public:
 
 private:
     void Setup() override;
-
     void Execute() override;
 
     ServerConfig config;
     ChannelRegistry &registry;
     ChannelSynchronizer &synchronizer;
     WSProtocolFactory &protocols;
-
     ConnectionQueue queue;
     std::vector<ChannelSelector *> selectors;
     TCPListener listenerSocket;
