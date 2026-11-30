@@ -1,5 +1,4 @@
 # Scrible Websocket Server
-[![Build Status][circleci-badge]][circleci-link]
 
 A c++ hobby project started in 2012. 
 
@@ -51,6 +50,4 @@ of the server depends on small interfaces:
 Interfaces live in `ChannelInterfaces.h`, `protocols/WSProtocol.h`,
 `scriptloader/ScriptEngine.h`, `mysql/Database.h` and `common/Logger.h`
 (`LogSink`).
-[circleci-badge]: https://circleci.com/gh/frankyn/ScribbleWebsocketServer/tree/master.svg?style=svg
-[circleci-link]: https://circleci.com/gh/frankyn/ScribbleWebsocketServer/tree/master
 
