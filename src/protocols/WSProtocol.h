@@ -1,30 +1,21 @@
-#include <string>
-#include <iostream>
-
 #ifndef WSPROTOCOL_HEADER
 #define WSPROTOCOL_HEADER
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
 
-/*
-    Interface Protocol Object to extend new protocols from.
-    
-    int handshake ( input, response ):
-        Handshake will receive input from a new client that will check that the version of WebSocket being used and create a response based on the input. 
-        The response is returned to response parameter.
-        (int) return will give status
-            : 0 - incorrect protocol input
-            : 1 - protocol response was created
-        
-    string decode ( input ):
-        Decode will receive input from a client and needs to be decoded based on the protocol encoding.
-    
-    string encode ( input ):
-        Encode will receive input from the handler ( Server ) and needs to be encoded using the protocol encoding.
-        
-    Note*:
-        If you feel that there should be changes please don't hesitate to make changes.
+enum class WSOpcode : std::uint8_t {
+    Continuation = 0x0,
+    Text = 0x1,
+    Binary = 0x2,
+    Close = 0x8,
+    Ping = 0x9,
+    Pong = 0xA,
+};
 
-*/
 struct WSAttributes {
     std::string version;
     std::string channel;
@@ -32,28 +23,57 @@ struct WSAttributes {
 };
 
 struct WSPacketLength {
-    unsigned long packetLen;
-    unsigned long length;
-    unsigned payloadOffset;
+    std::size_t packetLen = 0;
+    std::size_t length = 0;
+    std::size_t payloadOffset = 0;
 };
 
 class WSProtocol {
 public:
-    virtual int handshake(const std::string input, WSAttributes *response) = 0;
+    WSProtocol() = default;
+    virtual ~WSProtocol() = default;
 
-    virtual int hasMask(const std::string input) = 0;
+    WSProtocol(const WSProtocol&) = delete;
+    WSProtocol& operator=(const WSProtocol&) = delete;
+    WSProtocol(WSProtocol&&) = delete;
+    WSProtocol& operator=(WSProtocol&&) = delete;
 
-    virtual int packetComplete(const std::string input) = 0;
+    [[nodiscard]] virtual int handshake(std::string_view input,
+                                        WSAttributes* response) const = 0;
 
-    virtual int packetFragmented(const std::string input) = 0;
+    [[nodiscard]] virtual bool hasMask(std::string_view input) const = 0;
 
-    virtual void packetLength(const std::string input, WSPacketLength *packetLength) = 0;
+    [[nodiscard]] virtual bool packetComplete(std::string_view input) const = 0;
 
-    virtual unsigned long packetRealLength(const std::string) = 0;
+    [[nodiscard]] virtual bool packetFragmented(
+        std::string_view input) const = 0;
 
-    virtual std::string decode(const std::string input) = 0;
+    virtual void packetLength(std::string_view input,
+                              WSPacketLength* packetLength) const = 0;
 
-    virtual std::string encode(const std::string input) = 0;
+    [[nodiscard]] virtual std::size_t packetRealLength(
+        std::string_view input) const = 0;
+
+    [[nodiscard]] virtual WSOpcode packetOpcode(
+        std::string_view input) const = 0;
+
+    [[nodiscard]] virtual std::string decode(std::string_view input) const = 0;
+
+    [[nodiscard]] virtual std::string encode(
+        std::string_view input, WSOpcode opcode = WSOpcode::Text) const = 0;
+};
+
+class IProtocolFactory {
+public:
+    IProtocolFactory() = default;
+    virtual ~IProtocolFactory() = default;
+
+    IProtocolFactory(const IProtocolFactory&) = delete;
+    IProtocolFactory& operator=(const IProtocolFactory&) = delete;
+    IProtocolFactory(IProtocolFactory&&) = delete;
+    IProtocolFactory& operator=(IProtocolFactory&&) = delete;
+
+    [[nodiscard]] virtual std::unique_ptr<WSProtocol> create() const = 0;
 };
 
 #endif

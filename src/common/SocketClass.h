@@ -1,49 +1,48 @@
-#include <cstdlib>
-#include <cstring>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <netinet/in.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <iostream>
-#include <netdb.h>
-#include <arpa/inet.h>
-#include <sstream>
-#include "Logger.h"
-
 #ifndef SOCKET_CLASS_HEADER
 #define SOCKET_CLASS_HEADER
 
+#include <netinet/in.h>
+#include <sys/socket.h>
+
+#include <chrono>
+#include <string>
+
+#include "ILogger.h"
+
 class SocketClass {
 public:
-    SocketClass();
+    explicit SocketClass(ILogger& logger);
+    SocketClass(int desc, ILogger& logger);
+    virtual ~SocketClass();
 
-    ~SocketClass();
+    SocketClass(const SocketClass&) = delete;
+    SocketClass& operator=(const SocketClass&) = delete;
+    SocketClass(SocketClass&&) = delete;
+    SocketClass& operator=(SocketClass&&) = delete;
 
     int close();
 
-    int getSocket();
+    [[nodiscard]] int getSocket() const noexcept;
+    [[nodiscard]] std::string getSocket_str() const;
+    [[nodiscard]] bool isOpen() const noexcept;
 
-    std::string getSocket_str();
-
-    void setNonBlocking(int);
-
-    void setTimeout(int, int, int);
+    bool setNonBlocking(bool enabled = true);
+    bool setTimeout(std::chrono::milliseconds timeout);
 
 protected:
     int tcpSocket();
+    int tcpSocket(int socketFamily, int protocol);
 
-    int tcpSocket(int, int);
+    [[nodiscard]] ILogger& logger() const noexcept { return logger_; }
+    void setSocketDesc(int desc) noexcept;
 
-    //void udpSocket ( );
-    //void udpSocket ( int int );
-    int socketDesc;
-    socklen_t tempLen;
-    sockaddr tempInfo;
-    sockaddr_in info;
-private:;
+    int socketDesc = -1;
+    sockaddr_in info{};
 
-    int newSocket(int, int, int);
+private:
+    int newSocket(int socketFamily, int socketType, int protocol);
+
+    ILogger& logger_;
 };
 
 #endif

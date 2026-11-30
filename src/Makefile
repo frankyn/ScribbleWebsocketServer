@@ -1,33 +1,58 @@
 include scriptloader/makefile.inc
 include mysql/makefile.inc
 
-CC=g++
-CFLAGS=-c -Wall -g
-EFLAGS=$(SCRIPTLOADER-EFLAGS) $(SQLSCHEMA-EFLAGS) 
-LDFLAGS= -pthread
-DIRS= scriptloader mysql 
-BUILDDIRS= $(DIRS:%=%)
-SOURCES= main.cpp ./protocols/WSProtocol.h ./protocols/rfc_6455/RFC_6455.h ./protocols/rfc_6455/RFC_6455.cpp ./protocols/rfc_6455/sha1/sha1.h ./protocols/rfc_6455/sha1/sha1.cpp ./protocols/rfc_6455/base64/base64.c ./protocols/rfc_6455/base64/base64.h ./Connection.h ./Connection.cpp ./ConnectionsWaiting.h ./ConnectionsWaiting.cpp ./ChannelSelector.h ./ChannelSelector.cpp ./Channel.h ./Channel.cc ./common/SocketClass.h ./common/SocketClass.cpp ./common/TCPClient.h ./common/TCPClient.cpp ./common/TCPListener.h ./common/TCPListener.cpp ./ListenerClass.cpp ./ListenerClass.h ./common/ThreadClass.cpp ./common/ThreadClass.h ./common/SemaphoreClass.cpp ./common/SemaphoreClass.h ./common/LockClass.cpp ./common/LockClass.h ./common/Logger.cpp ./common/Logger.h
-OBJECTS= $(SOURCES:.cpp=.o)
-EXECUTABLE= Scribble
-SCRIPTLOADER_PATH= $(SCRIPTLOADER:%=scriptloader/%) 
-SQLSCHEMA_PATH = $(SQLSCHEMA:%=mysql/%)
+CXX := g++
+CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -g -I/usr/include/mysql
+EFLAGS := $(SCRIPTLOADER-EFLAGS) $(SQLSCHEMA-EFLAGS)
+LDFLAGS := -pthread
 
-all: $(SOURCES) MAKEALL $(EXECUTABLE)
+CPP_SOURCES := \
+	main.cpp \
+	protocols/rfc_6455/RFC_6455.cpp \
+	protocols/rfc_6455/sha1/sha1.cpp \
+	protocols/rfc_6455/base64/base64.cpp \
+	Connection.cpp \
+	ConnectionsWaiting.cpp \
+	ChannelRegistry.cpp \
+	ChannelSelector.cpp \
+	ListenerClass.cpp \
+	common/SocketClass.cpp \
+	common/TCPClient.cpp \
+	common/TCPListener.cpp \
+	common/EpollPoller.cpp \
+	common/Logger.cpp
 
-clean: 
-	rm *.o
-	$(MAKE) clean -C scriptloader
-	$(MAKE) clean -C mysql
+CC_SOURCES := Channel.cc
 
-$(EXECUTABLE): $(OBJECTS)
-	$(clean)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(SCRIPTLOADER_PATH) $(SQLSCHEMA_PATH) -o $@ $(EFLAGS)
+OBJECTS := $(CPP_SOURCES:.cpp=.o) $(CC_SOURCES:.cc=.o)
+EXECUTABLE := Scribble
+SCRIPTLOADER_PATH := $(SCRIPTLOADER:%=scriptloader/%)
+SQLSCHEMA_PATH := $(SQLSCHEMA:%=mysql/%)
 
-MAKEALL: $(BUILDDIRS)
+.PHONY: all clean subdirs unit
+
+all: subdirs $(EXECUTABLE)
+
+subdirs:
 	$(MAKE) -C scriptloader
 	$(MAKE) -C mysql
 
-.cpp.o:
-	$(CC) $(CFLAGS) $< -o $@
+clean:
+	rm -f $(OBJECTS) $(EXECUTABLE) unit_server.o unit_server
+	$(MAKE) clean -C scriptloader
+	$(MAKE) clean -C mysql
+	$(MAKE) clean -C protocols/rfc_6455
 
+$(EXECUTABLE): $(OBJECTS) subdirs
+	$(CXX) $(LDFLAGS) $(OBJECTS) $(SCRIPTLOADER_PATH) $(SQLSCHEMA_PATH) -o $@ $(EFLAGS)
+
+unit: subdirs
+	$(MAKE) unit -C protocols/rfc_6455
+	$(MAKE) unit -C scriptloader
+	$(MAKE) unit -C mysql
+
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+%.o: %.cc
+	$(CXX) $(CXXFLAGS) -c $< -o $@

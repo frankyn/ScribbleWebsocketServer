@@ -1,57 +1,66 @@
-#include <sys/epoll.h>
-#include <iostream>
-#include <list>
-#include <map>
-#include <ctime>
-
-#include "./common/TCPListener.h"
-#include "./common/ThreadClass.h"
-#include "./mysql/MySQL.h"
-#include "./Connection.h"
-#include "./ConnectionsWaiting.h"
-#include "./ChannelSelector.h"
-#include "./Channel.h"
-#include "./scriptloader/ScriptLoader.h"
-
 #ifndef LISTENER_HEADER
-#define LISTERER_HEADER
+#define LISTENER_HEADER
 
-class ListenerClass : public ThreadClass {
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "./common/ILogger.h"
+#include "./common/TCPListener.h"
+#include "./mysql/IDatabase.h"
+#include "./protocols/WSProtocol.h"
+#include "ChannelRegistry.h"
+#include "ChannelSelector.h"
+#include "ConnectionsWaiting.h"
+#include "ServerConfig.h"
+
+class ListenerClass {
 public:
-    ListenerClass();
-
-    void handleConnection(int);
-
+    ListenerClass(ServerConfig config, ITcpListener& listenerSocket,
+                  IChannelRepository& channelRepository,
+                  IChannelRegistry& channels,
+                  const IProtocolFactory& protocolFactory, ILogger& logger);
     ~ListenerClass();
 
-    void setStatus(int);
+    ListenerClass(const ListenerClass&) = delete;
+    ListenerClass& operator=(const ListenerClass&) = delete;
+    ListenerClass(ListenerClass&&) = delete;
+    ListenerClass& operator=(ListenerClass&&) = delete;
 
-    int usersConnected();
+    bool start();
+    void stop();
+    void setStatus(int s);
 
-    std::string availableChannels();
+    void handleConnection(std::unique_ptr<IClientSocket> socket);
 
+    [[nodiscard]] std::uint16_t boundPort() const noexcept;
+    [[nodiscard]] std::size_t usersConnected() const;
+    [[nodiscard]] std::string availableChannels() const;
     int checkForUpdates();
 
 private:
-    void Setup();
-
-    void Execute(void *);
-
+    void runLoop();
     void doBeat();
 
-    int incomingFD, maxSelectors, status, queue, port;
+    ServerConfig config_;
+    ITcpListener& listenerSocket_;
+    IChannelRepository& channelRepository_;
+    IChannelRegistry& channels_;
+    const IProtocolFactory& protocolFactory_;
+    ILogger& logger_;
 
-    int elapseUpdateCheck;
-    time_t lastUpdateCheck;
+    ConnectionsWaiting connectionsWaiting_;
+    std::vector<std::unique_ptr<ChannelSelector>> chselect_;
 
-    std::map<std::string, Channel *> channels; //Only one channel for now
-    ConnectionsWaiting connectionsWaiting;
-    ChannelSelector **chselect;
-
-    ScriptLoader config;
-
-    MySQL appDB;
-    TCPListener listenerSocket;
+    std::atomic<bool> status_{false};
+    std::thread worker_;
+    std::chrono::steady_clock::time_point lastUpdateCheck_;
+    std::chrono::steady_clock::time_point lastBeat_;
 };
 
 #endif

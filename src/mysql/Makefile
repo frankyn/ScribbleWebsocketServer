@@ -1,27 +1,30 @@
 include makefile.inc
 
-CC=g++
-CFLAGS=-c -Wall -g 
-LDFLAGS= 
-EFLAGS=$(SQLSCHEMA-EFLAGS)
-SOURCES= MySQL.cpp MySQL.h 
-UNITSOURCES= unit_mysql.cpp ../common/Logger.h ../common/Logger.cpp
-OBJECTS = $(SOURCES:.cpp=.o)
-UNITOBJECTS = $(UNITSOURCES:.cpp=.o)
-EXECUTABLE= unit_mysql
+CXX := g++
+CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -g -I/usr/include/mysql
+LDFLAGS := -pthread
+LDLIBS := $(SQLSCHEMA-EFLAGS)
 
-all: $(SOURCES) $(OBJECTS)
+SRCS := MySQL.cpp
+UNITSRCS := unit_mysql.cpp
+OBJS := $(SRCS:.cpp=.o)
+UNITOBJS := $(UNITSRCS:.cpp=.o) ../common/Logger.o
+EXECUTABLE := unit_mysql
 
-unit: $(SOURCES) $(UNITSOURCES) $(EXECUTABLE)
+.PHONY: all unit clean
+
+all: $(OBJS)
+
+unit: $(EXECUTABLE)
 
 clean:
-	rm *.o
+	rm -f $(OBJS) $(UNITSRCS:.cpp=.o) $(EXECUTABLE)
 
-$(EXECUTABLE): $(OBJECTS) $(UNITOBJECTS)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(UNITOBJECTS) -o $@  $(EFLAGS)
+$(EXECUTABLE): $(OBJS) $(UNITOBJS)
+	$(CXX) $(LDFLAGS) $(OBJS) $(UNITOBJS) -o $@ $(LDLIBS)
 
-.cpp.o:
-	$(CC) $(CFLAGS) $< -o $@
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-mysql.obj: mysql.c
-	$(CC) -c mysql.c -o mysql.obj -DTHREADSAFE=1
+../common/Logger.o: ../common/Logger.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@

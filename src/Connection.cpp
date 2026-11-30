@@ -1,72 +1,109 @@
 #include "Connection.h"
 
-Connection::Connection(int desc, WSProtocol *proto) : socket(desc) {
-    protocol = proto;
-    char randstr[11];
-    gen_random(randstr, 10);
-    uniqueID = randstr;
-    buffer = "";
+#include <mutex>
+#include <random>
+#include <utility>
 
+Connection::Connection(std::unique_ptr<IClientSocket> socket,
+                       std::unique_ptr<WSProtocol> protocol)
+    : uniqueID_(gen_random(10)),
+      socket_(std::move(socket)),
+      protocol_(std::move(protocol)) {}
+
+std::string Connection::gen_random(std::size_t len) {
+    static constexpr std::string_view kAlphanum =
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    static std::mutex rngMutex;
+    static std::mt19937 engine(std::random_device{}());
+
+    const std::scoped_lock lock(rngMutex);
+    std::uniform_int_distribution<std::size_t> dist(0, kAlphanum.size() - 1);
+
+    std::string id;
+    id.reserve(len);
+    for (std::size_t i = 0; i < len; ++i) {
+        id.push_back(kAlphanum[dist(engine)]);
+    }
+    return id;
 }
 
-Connection::~Connection() {
-    delete protocol;
+int Connection::getSocket() const noexcept {
+    return socket_ ? socket_->getFd() : -1;
 }
 
-int Connection::getSocket() {
-    return socket.getSocket();
+const std::string& Connection::getID() const noexcept { return uniqueID_; }
+
+std::string Connection::getSocket_str() const {
+    return socket_ ? socket_->getFdString() : "-1";
 }
 
-std::string Connection::getID() {
-    return uniqueID;
+ssize_t Connection::recv(std::span<char> outBuffer) {
+    if (!socket_) {
+        return -1;
+    }
+    return socket_->recv(outBuffer);
 }
 
-std::string Connection::getSocket_str() {
-    return socket.getSocket_str();
+bool Connection::send(std::span<const char> data) {
+    if (!socket_) {
+        return false;
+    }
+    return socket_->send(data);
 }
 
-int Connection::recv(void *buffer, size_t len) {
-    return socket.recv(buffer, len);
-}
-
-int Connection::send(const void *buffer, size_t len) {
-    return socket.send(buffer, len);
+bool Connection::setNonBlocking(bool enabled) {
+    return socket_ && socket_->setSocketNonBlocking(enabled);
 }
 
 int Connection::close() {
-    return socket.close();
+    if (!socket_) {
+        return 0;
+    }
+    return socket_->closeSocket();
 }
 
-int Connection::handshake(std::string input, WSAttributes *attributes) {
-    return protocol->handshake(input, attributes);
+int Connection::handshake(std::string_view input,
+                          WSAttributes* attributes) const {
+    if (!protocol_) {
+        return -1;
+    }
+    return protocol_->handshake(input, attributes);
 }
 
-std::string Connection::decode(const std::string input) {
-    return protocol->decode(input);
+std::string Connection::decode(std::string_view input) const {
+    if (!protocol_) {
+        return {};
+    }
+    return protocol_->decode(input);
 }
 
-std::string Connection::encode(const std::string input) {
-    return protocol->encode(input);
+std::string Connection::encode(std::string_view input, WSOpcode opcode) const {
+    if (!protocol_) {
+        return {};
+    }
+    return protocol_->encode(input, opcode);
 }
 
-int Connection::appendBuffer(const std::string input) {
-    buffer.append(input);
-    return buffer.size();
+std::size_t Connection::appendBuffer(std::string_view input) {
+    buffer_.append(input);
+    return buffer_.size();
 }
 
-int Connection::setBuffer(const std::string input) {
-    buffer = input;
-    return buffer.size();
+std::size_t Connection::setBuffer(std::string input) {
+    buffer_ = std::move(input);
+    return buffer_.size();
 }
 
-int Connection::packetComplete(const std::string input) {
-    return protocol->packetComplete(input);
+bool Connection::packetComplete(std::string_view input) const {
+    return protocol_ && protocol_->packetComplete(input);
 }
 
-unsigned long Connection::packetLength(const std::string input) {
-    return protocol->packetRealLength(input);
+std::size_t Connection::packetLength(std::string_view input) const {
+    return protocol_ ? protocol_->packetRealLength(input) : 0;
 }
 
-const std::string Connection::getBuffer() {
-    return buffer;
+WSOpcode Connection::packetOpcode(std::string_view input) const {
+    return protocol_ ? protocol_->packetOpcode(input) : WSOpcode::Continuation;
 }
+
+const std::string& Connection::getBuffer() const noexcept { return buffer_; }

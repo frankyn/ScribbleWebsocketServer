@@ -1,122 +1,104 @@
-#include <iostream>
-#include <string>
-#include <cstring>
-#include <cstdlib>
-#include <map>
-#include <sstream>
-#include <sys/epoll.h>
-#include "./common/ThreadClass.h"
-#include "./common/SemaphoreClass.h"
-#include "./common/SocketClass.h"
-#include "./common/Logger.h"
-#include "./protocols/WSProtocol.h"
-#include "./protocols/rfc_6455/RFC_6455.h"
-#include "./scriptloader/ScriptLoader.h"
-#include "./mysql/MySQL.h"
-//#include "./mongodb/DBMongo.h"
-#include "Connection.h"
-
 #ifndef CHANNEL_HEADER
 #define CHANNEL_HEADER
+
+#include <atomic>
+#include <cstddef>
+#include <deque>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <unordered_set>
+
+#include "./common/EpollPoller.h"
+#include "./common/ILogger.h"
+#include "./scriptloader/IScriptLoader.h"
+#include "Connection.h"
+
 /*
-
 Channel:
-	Holds many connections
-	Loads in LUA Script which handles interaction between clients
-	Loads in MongoDB connection to save channel only data
-	
-Todo:
-	Add in MongoDB Wrapper ( MongoDB )
-	Add in the ability to check to see if settings were updated for channel.
+    Holds many connections
+    Loads in script logic via IScriptLoader which handles interaction between
+    clients
 */
-struct AppDB {
-    int auth;
-    std::string host;
-    std::string dbname;
-    std::string username;
-    std::string password;
-};
-typedef struct AppDB AppDB;
-
-class Channel : public ThreadClass {
+class Channel final : public IScriptHost {
 public:
-    Channel(int, std::string, std::string, std::string);
+    Channel(int channelId, std::string dbKey, std::string channelName,
+            std::string script, std::unique_ptr<IScriptLoader> logicModule,
+            std::unique_ptr<IEventPoller> poller, ILogger& logger,
+            std::size_t maxConnections = 1000);
+    ~Channel() override;
 
-    ~Channel();
+    Channel(const Channel&) = delete;
+    Channel& operator=(const Channel&) = delete;
+    Channel(Channel&&) = delete;
+    Channel& operator=(Channel&&) = delete;
 
+    void start();
+    void stop();
+    void setStatus(int status);
 
-    //User limit reached
-    void limitReached(Connection *);
+    // Adding / removing clients
+    void addConnection(std::unique_ptr<Connection> conn);
+    void removeConnection(std::string_view uid) override;
 
-    void setStatus(int);
-
-    //Adding clients
-    void addConnection(Connection *);
-
-    void removeConnection(std::string);
-
-    //Events
+    // Events
     void doBeat();
 
-    //Handling Data
-    void handleConnectionBuffers();
+    // Writing methods (IScriptHost)
+    int sendTo(std::string_view uid, std::string_view buffer) override;
+    int broadcast(std::string_view uid, std::string_view buffer) override;
+    void logFromScript(std::string_view message) override;
 
-    //Writing methods
-    int sendTo(std::string, std::string);
+    // Channel Information
+    [[nodiscard]] std::size_t usersConnected() const noexcept;
+    [[nodiscard]] const std::string& getName() const noexcept;
+    [[nodiscard]] const std::string& getDBKey() const noexcept;
+    [[nodiscard]] int getID() const noexcept;
 
-    int broadcast(std::string, std::string);
-
-    //Get DB Handle
-    MySQL *getDB();
-
-    //Channel Information
-    int usersConnected();
-
-    std::string getName();
-
-    std::string getDBKey();
-
-    int getID();
-
-    /*LUA Module Interaction*/
-    std::string currentScript();
-
-    int updateScript(std::string);
-
-    /*Channel LUA API Callback*/
-    static int luaBroadcast(lua_State *);
-
-    static int luaDisconnectUser(lua_State *);
-
-    static int luaSendTo(lua_State *);
-
-    /*Logger LUA API Callback*/
-    static int luaLog(lua_State *);
-
-    /*DB LUA API Callback*/
-    static int luaStore(lua_State *);
-
-    static int luaGet(lua_State *);
+    // Script Module Interaction
+    [[nodiscard]] std::string currentScript() const;
+    int updateScript(std::string script);
 
 private:
-    int channelID;
-    int eventsOccuring, eventFD, incomingFD, status;
-    unsigned maxConnections;
-    epoll_event ev, *eventsList;
-    ScriptLoader logicModule;
+    static void limitReached(Connection& conn);
 
-    std::string name;
-    std::string channelDBKey;
-    std::string scriptFile, scriptUpdate;
-    SemClass sc;
-    MySQL appDatabase;
+    void runLoop();
+    void drainPendingConnections();
+    void applyPendingScriptUpdate();
+    void handleConnectionEvent(const PollEvent& event);
+    void processConnectionBuffer(Connection& conn);
+    void handleConnectionBuffers();
+    void flushPendingDisconnects();
+    void closeAllConnections();
 
-    std::map<std::string, Connection *> connections;
+    int channelID_;
+    std::string name_;
+    std::string channelDBKey_;
+    std::size_t maxConnections_;
 
-    //Thread Polymorphism
-    void Setup();
+    std::unique_ptr<IScriptLoader> logicModule_;
+    std::unique_ptr<IEventPoller> poller_;
+    ILogger& logger_;
 
-    void Execute(void *);
+    mutable std::mutex scriptMutex_;
+    std::string scriptFile_;
+    std::optional<std::string> scriptUpdate_;
+
+    std::mutex pendingConnMutex_;
+    std::deque<std::unique_ptr<Connection>> pendingConnections_;
+
+    std::map<std::string, std::unique_ptr<Connection>> connections_;
+    std::unordered_set<const Connection*> activeConnectionPtrs_;
+    std::unordered_set<std::string> pendingDisconnects_;
+
+    std::atomic<bool> status_{false};
+    std::atomic<bool> beatRequested_{false};
+    std::atomic<std::size_t> connectedCount_{0};
+    std::thread worker_;
 };
 
 #endif

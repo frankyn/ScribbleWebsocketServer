@@ -1,163 +1,137 @@
-#include <cstdio>
-#include <cassert>
 #include "ListenerClass.h"
-#include "./common/Logger.h"
 
-ListenerClass::ListenerClass() {
-    config.load("config/config.lua");
+#include <algorithm>
+#include <utility>
 
-    // Load in config file values
-    config.focusVar("config");
+ListenerClass::ListenerClass(ServerConfig config, ITcpListener& listenerSocket,
+                             IChannelRepository& channelRepository,
+                             IChannelRegistry& channels,
+                             const IProtocolFactory& protocolFactory,
+                             ILogger& logger)
+    : config_(std::move(config)),
+      listenerSocket_(listenerSocket),
+      channelRepository_(channelRepository),
+      channels_(channels),
+      protocolFactory_(protocolFactory),
+      logger_(logger) {}
 
-    queue = config.getTableValue_int("connection_queue");
-    maxSelectors = config.getTableValue_int("channel_selectors");
-    elapseUpdateCheck = config.getTableValue_int("script_update_delay");
-    port = config.getTableValue_int("port");
+ListenerClass::~ListenerClass() { stop(); }
 
-    appDB.connect(config.getTableValue_str("db_host"),
-                  config.getTableValue_str("db_username"),
-                  config.getTableValue_str("db_password"),
-                  config.getTableValue_str("db_database"));
+bool ListenerClass::start() {
+    bool expected = false;
+    if (!status_.compare_exchange_strong(expected, true)) {
+        return true;
+    }
 
-    status = 1;
-    Start(this);
+    if (!listenerSocket_.bind(config_.port)) {
+        logger_.print("Listener: Unable to bind port");
+        status_.store(false);
+        return false;
+    }
+
+    if (!listenerSocket_.listen(config_.connectionQueue)) {
+        logger_.print("Listener: Unable to listen on port");
+        listenerSocket_.closeListener();
+        status_.store(false);
+        return false;
+    }
+
+    if (const auto records = channelRepository_.fetchChannels()) {
+        channels_.syncChannels(*records);
+    } else {
+        logger_.print("Listener: Failed to load initial channels");
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    lastUpdateCheck_ = now;
+    lastBeat_ = now;
+
+    const std::size_t selectorCount =
+        std::max<std::size_t>(1, config_.channelSelectors);
+    chselect_.reserve(selectorCount);
+    for (std::size_t i = 0; i < selectorCount; ++i) {
+        auto selector = std::make_unique<ChannelSelector>(
+            connectionsWaiting_, channels_, protocolFactory_, logger_);
+        selector->start();
+        chselect_.push_back(std::move(selector));
+    }
+
+    logger_.print("Listener: Starting");
+    worker_ = std::thread(&ListenerClass::runLoop, this);
+    return true;
 }
 
-ListenerClass::~ListenerClass() {
-    Wait();
+void ListenerClass::stop() {
+    status_.store(false);
+    listenerSocket_.wake();
 
-    for (int i = 0; i < maxSelectors; ++i) {
-        chselect[i]->Wait();
-        delete chselect[i];
+    if (worker_.joinable()) {
+        worker_.join();
     }
 
-
-    std::map<std::string, Channel *>::iterator it = channels.begin();
-    for (; it != channels.end(); ++it) {
-        it->second->Wait();
+    connectionsWaiting_.shutdown();
+    for (auto& selector : chselect_) {
+        if (selector) {
+            selector->stop();
+        }
     }
-    channels.clear();
+    chselect_.clear();
+
+    channels_.stopAll();
+    listenerSocket_.closeListener();
 }
 
 void ListenerClass::setStatus(int s) {
-    for (int i = 0; i < maxSelectors; ++i) {
-        chselect[i]->setStatus(s);
+    if (s == 0) {
+        stop();
     }
-
-    std::map<std::string, Channel *>::iterator it = channels.begin();
-
-    for (; it != channels.end(); ++it) {
-        it->second->setStatus(s);
-    }
-
-    status = s;
 }
 
-void ListenerClass::handleConnection(int desc) {
-    //Create special socket for protocol version
-    //Send it to the waiting line so it can be sent to the correct channel.
-    connectionsWaiting.lock();
-    connectionsWaiting.insert(desc);
-    connectionsWaiting.unlock();
-    connectionsWaiting.signal();
+void ListenerClass::handleConnection(std::unique_ptr<IClientSocket> socket) {
+    connectionsWaiting_.insert(std::move(socket));
 }
 
-void ListenerClass::Setup() {
-    // select apps.*, users.* from apps left join assoc
-    //   on assoc.appid = apps.appid left join users
-    //   on users.userid = assoc.userid
-    int ret_val = appDB.query("select * from apps");
-    assert(ret_val != 0);
+void ListenerClass::runLoop() {
+    logger_.print("Listener: Started");
+    constexpr std::chrono::milliseconds kAcceptPollSlice(50);
 
-
-    while (appDB.hasNext()) {
-        std::vector <std::string> l = appDB.next();
-        channels.insert(channels.begin(),
-                        std::pair<std::string, Channel *>(l[2],
-                                                          new Channel(atoi(l[0].c_str()),
-                                                                      l[2], l[1], l[3])));
-    }
-
-    chselect = (ChannelSelector **) malloc(sizeof(ChannelSelector *) *
-                                           maxSelectors);
-    for (int i = 0; i < maxSelectors; ++i) {
-        chselect[i] = new ChannelSelector(&connectionsWaiting, &channels);
-    }
-
-    bool ret_bool = listenerSocket.bind(port);
-    assert(ret_bool);
-
-    ret_bool = listenerSocket.listen(queue);
-    assert(ret_bool);
-
-    listenerSocket.setTimeout(listenerSocket.getSocket(), 25, 0);
-    Log("Listener: Starting");
-}
-
-void ListenerClass::Execute(void *arg) {
-    Log("Listener: Started");
-    while (status) {
-        //Check for updated scripts and new channels.
+    while (status_.load()) {
         checkForUpdates();
 
-        //Call doBeat to tell LUA Scripts to call onBeat
-        doBeat();
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastBeat_ >= config_.beatInterval) {
+            doBeat();
+            lastBeat_ = now;
+        }
 
-        if ((incomingFD = listenerSocket.accept()) > 0) {
-            Log("Listener: New Connection");
-            handleConnection(incomingFD);
+        if (auto clientSocket = listenerSocket_.accept(kAcceptPollSlice)) {
+            logger_.print("Listener: New Connection");
+            handleConnection(std::move(clientSocket));
         }
     }
 }
 
-void ListenerClass::doBeat() {
-    std::map<std::string, Channel *>::iterator it = channels.begin();
-    for (; it != channels.end(); ++it) {
-        it->second->doBeat();
-    }
-}
+void ListenerClass::doBeat() { channels_.doBeat(); }
 
 int ListenerClass::checkForUpdates() {
-    time_t time_now = time(NULL);
-    if (difftime(time_now, lastUpdateCheck) > elapseUpdateCheck) {
-        lastUpdateCheck = time_now;
-
-        int ret_val = appDB.query("select * from apps");
-        assert(ret_val != 0);
-
-        while (appDB.hasNext()) {
-            std::vector <std::string> l = appDB.next();
-            std::map<std::string, Channel *>::iterator it;
-            if ((it = channels.find(l[2])) != channels.end()) {
-                if (it->second->currentScript().compare(l[3]) != 0) {
-                    Log("Listener: Update was found for " + l[2]);
-                    it->second->updateScript(l[3]);
-                }
-            } else {
-                channels.insert(channels.begin(),
-                                std::pair<std::string, Channel *>(l[2],
-                                                                  new Channel(atoi(l[0].c_str()),
-                                                                              l[2], l[1], l[3])));
-            }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastUpdateCheck_ >= config_.scriptUpdateDelay) {
+        lastUpdateCheck_ = now;
+        if (const auto records = channelRepository_.fetchChannels()) {
+            channels_.syncChannels(*records);
         }
     }
     return 1;
 }
 
-std::string ListenerClass::availableChannels() {
-    std::string ret = "";
-    std::map<std::string, Channel *>::iterator it = channels.begin();
-    for (; it != channels.end(); ++it) {
-        ret += it->second->getName() + "\n";
-    }
-    return ret;
+std::uint16_t ListenerClass::boundPort() const noexcept {
+    return listenerSocket_.boundPort();
 }
 
-int ListenerClass::usersConnected() {
-    int users = 0;
-    std::map<std::string, Channel *>::iterator it = channels.begin();
-    for (; it != channels.end(); ++it) {
-        users += it->second->usersConnected();
-    }
-    return users;
+std::string ListenerClass::availableChannels() const {
+    return channels_.availableChannels();
+}
+
+std::size_t ListenerClass::usersConnected() const {
+    return channels_.usersConnected();
 }

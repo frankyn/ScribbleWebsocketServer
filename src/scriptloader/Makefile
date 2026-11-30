@@ -1,24 +1,30 @@
 include makefile.inc
-CC=g++
-CFLAGS=-c -Wall 
-EFLAGS= $(SCRIPTLOADER-EFLAGS)
-LDFLAGS= 
-UNITSOURCES= unit_scriptloader.cc ../common/Logger.h ../common/Logger.cpp
-SOURCES= ScriptLoader.h ScriptLoader.cc
-OBJECTS = $(SOURCES:.cc=.o)
-UNITOBJECTS = $(UNITSOURCES:.cc=.o)
-EXECUTABLE= unit_scriptloader
 
-all: $(SOURCES) $(OBJECTS)
+CXX := g++
+CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -g
+LDFLAGS := -pthread
+LDLIBS := $(SCRIPTLOADER-EFLAGS)
 
-unit: $(SOURCES) $(UNITSOURCES) $(EXECUTABLE)
+SRCS := ScriptLoader.cc
+UNITSRCS := unit_scriptloader.cc
+OBJS := $(SRCS:.cc=.o)
+UNITOBJS := $(UNITSRCS:.cc=.o) ../common/Logger.o
+EXECUTABLE := unit_scriptloader
 
-clean: 
-	rm *.o
+.PHONY: all unit clean
 
-$(EXECUTABLE): $(OBJECTS) $(UNITOBJECTS)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(UNITOBJECTS) -o $@ $(EFLAGS)
+all: $(OBJS)
 
-.cpp.o:
-	$(CC) $(CFLAGS) $< -o $@
+unit: $(EXECUTABLE)
 
+clean:
+	rm -f $(OBJS) $(UNITSRCS:.cc=.o) $(EXECUTABLE)
+
+$(EXECUTABLE): $(OBJS) $(UNITOBJS)
+	$(CXX) $(LDFLAGS) $(OBJS) $(UNITOBJS) -o $@ $(LDLIBS)
+
+%.o: %.cc
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+../common/Logger.o: ../common/Logger.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@

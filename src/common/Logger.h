@@ -1,31 +1,30 @@
 #ifndef LOGGER_HEADER
 #define LOGGER_HEADER
 
-#include <iostream>
+#include <filesystem>
+#include <mutex>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
+#include <string_view>
 
-typedef std::string LogString;
+#include "ILogger.h"
 
-//SINGLETON Design Pattern was used here.
-class Logger {
+using LogString = std::string;
+
+class Logger final : public ILogger {
 public:
-    ~Logger();
+    explicit Logger(std::filesystem::path logFilePath = "logs/logger.txt");
+    ~Logger() override = default;
 
-    static Logger *Instance();
+    Logger(const Logger&) = delete;
+    Logger& operator=(const Logger&) = delete;
+    Logger(Logger&&) = delete;
+    Logger& operator=(Logger&&) = delete;
 
-    void print(LogString);
+    void print(std::string_view output) override;
 
 private:
-    Logger() {};
-
-    Logger(Logger const &) {};
-
-    Logger &operator=(Logger const &) { return *this; };
-
-    static Logger *m_Instance;
+    std::filesystem::path logFilePath_;
+    std::mutex mutex_;
 };
 
-#define Log(o) Logger::Instance()->print(o)
-#endif 
+#endif

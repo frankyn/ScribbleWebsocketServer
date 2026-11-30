@@ -1,25 +1,25 @@
 #include "Logger.h"
 
-Logger *Logger::m_Instance = NULL;
+#include <fstream>
+#include <system_error>
+#include <utility>
 
-Logger::~Logger() {
-    if (m_Instance) {
-        delete m_Instance;
+Logger::Logger(std::filesystem::path logFilePath)
+    : logFilePath_(std::move(logFilePath)) {}
+
+void Logger::print(std::string_view output) {
+    const std::scoped_lock lock(mutex_);
+
+    const auto parent = logFilePath_.parent_path();
+    if (!parent.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(parent, ec);
     }
-}
 
-Logger *Logger::Instance() {
-    if (!m_Instance) {
-        m_Instance = new Logger();
-    }
-    return m_Instance;
-}
-
-void Logger::print(LogString output) {
-    FILE *fp = fopen("logs/logger.txt", "a+");
-    if (!fp) {
+    std::ofstream file(logFilePath_, std::ios::out | std::ios::app);
+    if (!file.is_open()) {
         return;
     }
-    fwrite((output + "\n").c_str(), output.length() + 1, sizeof(char), fp);
-    fclose(fp);
-} 
+
+    file << output << '\n';
+}

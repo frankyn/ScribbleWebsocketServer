@@ -1,40 +1,86 @@
 #include <iostream>
 #include <string>
-#include "./common/Logger.h"
+
 #include "./ListenerClass.h"
+#include "./ServerConfig.h"
+#include "./common/EpollPoller.h"
+#include "./common/Logger.h"
+#include "./common/TCPListener.h"
+#include "./mysql/MySQL.h"
+#include "./protocols/rfc_6455/RFC_6455.h"
+#include "./scriptloader/ScriptLoader.h"
 
-int main(int argc, char **args) {
-    ListenerClass listener;
-    std::string console_input;
+namespace {
 
-    // Accept console input
-    while (console_input.compare("quit") != 0) {
-        std::cout << "Console: ";
-        std::cin >> console_input;
+void runConsole(ListenerClass& listener, std::istream& in, std::ostream& out) {
+    std::string consoleInput;
 
-        if (console_input.compare("connected") == 0) {
-            std::cout << "Connected: " << listener.usersConnected() << std::endl;
-        } else if (console_input.compare("channels") == 0) {
-            std::cout << "Available Channels:\n"
-                      << listener.availableChannels() << std::endl;
-        } else if (console_input.compare("help") == 0) {
-            std::cout << "Commands:\n"
-                      << "help - list of commands\n"
-                      << "connected - connected user count\n"
-                      << "channels - list of channels\n"
-                      << "quit - exit program\n" << std::endl;
-        } else if (console_input.compare("quit") != 0) {
-            std::cout << "'" << console_input
-                      << "' not a valid command. For list of commands type in 'help'"
-                      << std::endl;
+    while (true) {
+        out << "Console: ";
+        if (!(in >> consoleInput) || consoleInput == "quit") {
+            break;
+        }
+
+        if (consoleInput == "connected") {
+            out << "Connected: " << listener.usersConnected() << '\n';
+        } else if (consoleInput == "channels") {
+            out << "Available Channels:\n"
+                << listener.availableChannels() << '\n';
+        } else if (consoleInput == "help") {
+            out << "Commands:\n"
+                << "help - list of commands\n"
+                << "connected - connected user count\n"
+                << "channels - list of channels\n"
+                << "quit - exit program\n\n";
+        } else {
+            out << '\'' << consoleInput
+                << "' not a valid command. For list of commands type in "
+                   "'help'\n";
         }
     }
 
-    // Shutdown Listening server
-    std::cout << "Scribble is shutting down." << std::endl;
+    out << "Scribble is shutting down.\n";
     listener.setStatus(0);
-
-
-    return 0;
 }
 
+}  // namespace
+
+int main() {
+    Logger logger("logs/logger.txt");
+
+    ScriptLoader configScript(logger);
+    ScriptConfigLoader configLoader(configScript);
+    const auto configOpt = configLoader.load("config/config.lua");
+    if (!configOpt) {
+        std::cerr << "Failed to load config/config.lua\n";
+        return 1;
+    }
+
+    const ServerConfig& config = *configOpt;
+    MySQL appDB(logger);
+    if (!appDB.connect(config.dbHost, config.dbUsername, config.dbPassword,
+                       config.dbDatabase, config.dbPort)) {
+        std::cerr << "Failed to connect to MySQL database at " << config.dbHost
+                  << '\n';
+        return 1;
+    }
+
+    MySQLChannelRepository channelRepo(appDB, logger);
+    ScriptLoaderFactory scriptFactory(logger, "lualibs/json.lua");
+    EpollPollerFactory pollerFactory(logger);
+    ChannelRegistry channelRegistry(scriptFactory, pollerFactory, logger,
+                                    config.maxConnectionsPerChannel);
+
+    TCPListener listenerSocket(logger);
+    const RFC_6455Factory protocolFactory;
+
+    ListenerClass listener(config, listenerSocket, channelRepo, channelRegistry,
+                           protocolFactory, logger);
+    if (!listener.start()) {
+        std::cerr << "Failed to start Scribble on port " << config.port << '\n';
+        return 1;
+    }
+
+    runConsole(listener, std::cin, std::cout);
+    return 0;
+}

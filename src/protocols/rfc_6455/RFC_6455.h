@@ -1,40 +1,65 @@
-#include <cstdio>
-#include <cstring>
-#include <fcntl.h>
-#include "../WSProtocol.h"
-#include "./sha1/sha1.h"
-#include "./base64/base64.h"
-
 #ifndef RFC_6455_HEADER
 #define RFC_6455_HEADER
 
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <string_view>
+
+#include "../WSProtocol.h"
+
 /*
-    RFC_6455 - based on http://tools.ietf.org/html/rfc6455
-
+    RFC_6455 - based on https://datatracker.ietf.org/doc/html/rfc6455
 */
-
-class RFC_6455 : public WSProtocol {
+class RFC_6455 final : public WSProtocol {
 public:
-    RFC_6455();
+    static constexpr std::size_t kDefaultMaxMessageSize =
+        std::size_t{16} * 1024U * 1024U;
 
-    ~RFC_6455();
+    explicit RFC_6455(std::size_t maxMessageSize = kDefaultMaxMessageSize);
+    ~RFC_6455() override = default;
 
-    void packetLength(const std::string input, WSPacketLength *);
+    RFC_6455(const RFC_6455&) = delete;
+    RFC_6455& operator=(const RFC_6455&) = delete;
+    RFC_6455(RFC_6455&&) = delete;
+    RFC_6455& operator=(RFC_6455&&) = delete;
 
-    unsigned long packetRealLength(const std::string);
+    void packetLength(std::string_view input,
+                      WSPacketLength* pcktLen) const override;
 
-    int packetComplete(const std::string input);
+    [[nodiscard]] std::size_t packetRealLength(
+        std::string_view input) const override;
 
-    int packetFragmented(const std::string input);
+    [[nodiscard]] bool packetComplete(std::string_view input) const override;
 
-    int handshake(const std::string input, WSAttributes *response);
+    [[nodiscard]] bool packetFragmented(std::string_view input) const override;
 
-    int hasMask(const std::string input);
+    [[nodiscard]] int handshake(std::string_view input,
+                                WSAttributes* response) const override;
 
-    std::string decode(const std::string input);
+    [[nodiscard]] bool hasMask(std::string_view input) const override;
 
-    std::string encode(const std::string input);
+    [[nodiscard]] WSOpcode packetOpcode(std::string_view input) const override;
 
+    [[nodiscard]] std::string decode(std::string_view input) const override;
+
+    [[nodiscard]] std::string encode(
+        std::string_view input,
+        WSOpcode opcode = WSOpcode::Text) const override;
+
+private:
+    std::size_t maxMessageSize_;
+};
+
+class RFC_6455Factory final : public IProtocolFactory {
+public:
+    explicit RFC_6455Factory(
+        std::size_t maxMessageSize = RFC_6455::kDefaultMaxMessageSize);
+
+    [[nodiscard]] std::unique_ptr<WSProtocol> create() const override;
+
+private:
+    std::size_t maxMessageSize_;
 };
 
 #endif
