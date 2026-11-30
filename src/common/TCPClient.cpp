@@ -2,6 +2,8 @@
 #include "TCPClient.h"
 #include <memory>
 
+namespace scribble {
+
 TCPClient::TCPClient() : isConnected(false) {
 
 }
@@ -73,3 +75,5 @@ int TCPClient::send(const void *buffer, size_t len) {
     }
     return static_cast<int>(sent);  // callers send single frames, far below INT_MAX
 }
+
+}  // namespace scribble

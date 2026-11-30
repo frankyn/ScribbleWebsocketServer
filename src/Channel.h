@@ -10,6 +10,9 @@
 
 #ifndef CHANNEL_HEADER
 #define CHANNEL_HEADER
+
+namespace scribble {
+
 /*
 
 Channel:
@@ -83,5 +86,7 @@ private:
     // channel thread after each batch of events, never mid-iteration.
     std::vector<std::string> pendingRemovals;
 };
+
+}  // namespace scribble
 
 #endif

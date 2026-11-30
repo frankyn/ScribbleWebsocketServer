@@ -2,6 +2,8 @@
 #include "DatabaseChannelSource.h"
 #include "./common/Logger.h"
 
+namespace scribble {
+
 DatabaseChannelSource::DatabaseChannelSource(Database &db) : db(db) {
 }
 
@@ -29,3 +31,5 @@ bool DatabaseChannelSource::loadAll(std::vector<ChannelRecord> &records) {
     }
     return true;
 }
+
+}  // namespace scribble

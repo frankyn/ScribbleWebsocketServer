@@ -1,6 +1,8 @@
 #include "ChannelLuaBindings.h"
 #include "Channel.h"
 
+namespace scribble {
+
 namespace {
     ChannelActions *actionsFrom(lua_State *state) {
         return static_cast<ChannelActions *>(lua_touserdata(state, lua_upvalueindex(1)));
@@ -54,3 +56,5 @@ ManagedChannel *LuaChannelFactory::create(const ChannelRecord &record) {
     ChannelLuaBindings::install(*script, channel);
     return channel;
 }
+
+}  // namespace scribble

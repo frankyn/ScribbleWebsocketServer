@@ -2,6 +2,8 @@
 
 #include <utility>
 
+namespace scribble {
+
 // Accept() returns at least this often (seconds) so beats and syncs run
 // even when no client connects.
 static const int ACCEPT_TIMEOUT_SECONDS = 25;
@@ -80,3 +82,5 @@ int Server::usersConnected() {
 std::string Server::availableChannels() {
     return registry.names();
 }
+
+}  // namespace scribble

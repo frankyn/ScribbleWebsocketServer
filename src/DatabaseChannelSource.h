@@ -4,6 +4,8 @@
 #include "./mysql/Database.h"
 #include "ChannelInterfaces.h"
 
+namespace scribble {
+
 /*
     DatabaseChannelSource:
         Reads channel definitions from the `apps` table
@@ -17,5 +19,7 @@ public:
 private:
     Database &db;
 };
+
+}  // namespace scribble
 
 #endif

@@ -2,6 +2,8 @@
 #include <system_error>
 #include <utility>
 
+namespace scribble {
+
 bool ThreadClass::Start() {
     if (thread.joinable()) {
         return false;
@@ -41,3 +43,5 @@ void ThreadClass::Run(std::stop_token token) {
     Execute();
     running = false;
 }
+
+}  // namespace scribble

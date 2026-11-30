@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+namespace scribble {
+
 /*
     Console:
         Reads commands from an input stream and runs the matching handler.
@@ -38,5 +40,7 @@ private:
     std::ostream &out;
     std::vector<Command> commands;
 };
+
+}  // namespace scribble
 
 #endif

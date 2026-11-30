@@ -5,6 +5,7 @@
 #include "RFC_6455.h"
 
 using namespace std;
+using namespace scribble;
 
 int main() {
     WSProtocol *protocolTest = new RFC_6455();

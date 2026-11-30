@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+namespace scribble {
+
 /*
     Database:
         Minimal query interface the server depends on. MySQL is one
@@ -22,5 +24,7 @@ public:
     virtual int hasNext() = 0;
     virtual std::vector<std::string> next() = 0;
 };
+
+}  // namespace scribble
 
 #endif

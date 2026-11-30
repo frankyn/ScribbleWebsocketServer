@@ -4,6 +4,8 @@
 #include <unistd.h>
 #include "Channel.h"
 
+namespace scribble {
+
 using StateGuard = std::lock_guard<std::recursive_mutex>;
 
 namespace {
@@ -269,3 +271,5 @@ int Channel::getID() {
 std::string Channel::getDBKey() {
     return this->channelDBKey;
 }
+
+}  // namespace scribble

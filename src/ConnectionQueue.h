@@ -5,6 +5,8 @@
 #include <deque>
 #include <mutex>
 
+namespace scribble {
+
 /*
     ConnectionQueue:
         Thread-safe hand-off of accepted socket descriptors from the listener
@@ -27,5 +29,7 @@ private:
     std::condition_variable ready;
     std::deque<int> waiting;
 };
+
+}  // namespace scribble
 
 #endif

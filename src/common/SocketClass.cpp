@@ -1,5 +1,7 @@
 #include "SocketClass.h"
 
+namespace scribble {
+
 SocketClass::SocketClass()  {
     tempLen = sizeof(tempInfo);
 }
@@ -84,3 +86,5 @@ std::string SocketClass::getSocket_str() {
     stream << socketDesc;
     return stream.str();
 }
+
+}  // namespace scribble

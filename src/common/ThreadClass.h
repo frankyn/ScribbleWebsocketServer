@@ -6,6 +6,8 @@
 #include <thread>
 #include "Logger.h"
 
+namespace scribble {
+
 /*
     ThreadClass:
         Base class for objects that run their work on a dedicated
@@ -50,5 +52,7 @@ private:
     std::stop_token stopToken;
     std::atomic<bool> running{false};
 };
+
+}  // namespace scribble
 
 #endif

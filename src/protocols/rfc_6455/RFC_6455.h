@@ -5,6 +5,8 @@
 #ifndef RFC_6455_HEADER
 #define RFC_6455_HEADER
 
+namespace scribble {
+
 /*
     RFC_6455 - based on http://tools.ietf.org/html/rfc6455
 
@@ -36,5 +38,7 @@ class RFC_6455_Factory : public WSProtocolFactory {
 public:
     WSProtocol *create() override { return new RFC_6455(); }
 };
+
+}  // namespace scribble
 
 #endif
