@@ -15,7 +15,6 @@ using LogString = std::string;
 class LogSink {
 public:
     virtual ~LogSink() = default;
-
     virtual void write(const LogString &line) = 0;
 };
 
@@ -23,7 +22,6 @@ public:
 class FileLogSink : public LogSink {
 public:
     explicit FileLogSink(std::string path = "logs/logger.txt");
-
     void write(const LogString &line) override;
 
 private:
@@ -34,9 +32,7 @@ private:
 class Logger {
 public:
     Logger(Logger const &) = delete;
-
     Logger &operator=(Logger const &) = delete;
-
     static Logger *Instance();
 
     // Logger does not take ownership; the sink must outlive its use.
@@ -46,7 +42,6 @@ public:
 
 private:
     Logger();
-
 
     std::mutex lock;
     FileLogSink defaultSink;

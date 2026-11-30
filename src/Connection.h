@@ -14,19 +14,12 @@
 class Connection {
 public:
     Connection(int, WSProtocol *);
-
     ~Connection();
-
     Connection(const Connection &) = delete;
-
     Connection &operator=(const Connection &) = delete;
-
     int getSocket();
-
     std::string getSocket_str();
-
     std::string getID();
-
     int recv(void *buffer, size_t len);
 
     // Like recv() but returns -1 with errno EAGAIN instead of blocking.
@@ -41,7 +34,6 @@ public:
     int sendMessage(const std::string &message);
 
     int close();
-
     int handshake(const std::string &, WSAttributes *);
 
     // Add bytes read from the socket to the incoming buffer.
@@ -57,7 +49,6 @@ private:
 
     std::string uniqueID;
     std::string buffer;
-
     TCPClient socket;
     WSProtocol *protocol;
 };

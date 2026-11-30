@@ -18,7 +18,6 @@ int main() {
 
     const char *test_pass = std::getenv("TEST_PASS");  // NOLINT(concurrency-mt-unsafe)
 
-
     /* Create MySQL object */
     MySQL sql;
 
