@@ -120,14 +120,14 @@ int RFC_6455::handshake(std::string_view input, WSAttributes* response) const {
     return 0;
 }
 
-bool RFC_6455::hasMask(std::string_view input) const {
+bool RFC_6455::hasMask(std::string_view input) {
     if (input.size() < 2) {
         return false;
     }
     return (static_cast<std::uint8_t>(input[1]) & kMaskBit) != 0;
 }
 
-bool RFC_6455::packetFragmented(std::string_view input) const {
+bool RFC_6455::packetFragmented(std::string_view input) {
     if (input.empty()) {
         return false;
     }

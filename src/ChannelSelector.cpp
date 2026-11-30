@@ -18,7 +18,7 @@ constexpr std::string_view kHttpNotFound =
 }  // namespace
 
 ChannelSelector::ChannelSelector(ConnectionsWaiting& waiting,
-                                 IChannelRegistry& channels,
+                                 IChannelRouter& channels,
                                  const IProtocolFactory& protocolFactory,
                                  ILogger& logger,
                                  std::chrono::milliseconds handshakeTimeout)
@@ -31,30 +31,30 @@ ChannelSelector::ChannelSelector(ConnectionsWaiting& waiting,
 ChannelSelector::~ChannelSelector() { stop(); }
 
 void ChannelSelector::start() {
-    bool expected = false;
-    if (!status_.compare_exchange_strong(expected, true)) {
+    if (worker_.joinable()) {
         return;
     }
-    worker_ = std::thread(&ChannelSelector::runLoop, this);
+    worker_ = std::jthread(
+        [this](const std::stop_token& token) { runLoop(token); });
 }
 
 void ChannelSelector::stop() {
-    status_.store(false);
     if (worker_.joinable()) {
+        worker_.request_stop();
         worker_.join();
     }
 }
 
 void ChannelSelector::setStatus(int s) {
     if (s == 0) {
-        status_.store(false);
+        worker_.request_stop();
     }
 }
 
-void ChannelSelector::runLoop() {
+void ChannelSelector::runLoop(const std::stop_token& stopToken) {
     logger_.print("Channel Selector: started");
 
-    while (status_.load()) {
+    while (!stopToken.stop_requested()) {
         auto socketOpt = connectionsWaiting_.pop();
         if (!socketOpt) {
             break;
@@ -77,9 +77,6 @@ void ChannelSelector::handleSocket(std::unique_ptr<IClientSocket> socket) {
         return;
     }
 
-    auto newConnection =
-        std::make_unique<Connection>(std::move(socket), std::move(protocol));
-
     std::string request;
     std::array<char, 1024> buffer{};
     WSAttributes attributes;
@@ -87,13 +84,13 @@ void ChannelSelector::handleSocket(std::unique_ptr<IClientSocket> socket) {
 
     logger_.print("Channel Selector: waiting for handshake");
     while (request.size() < kMaxHandshakeRequestBytes) {
-        const ssize_t bytes = newConnection->recv(buffer);
+        const ssize_t bytes = socket->recv(buffer);
         if (bytes <= 0) {
             break;
         }
         request.append(buffer.data(), static_cast<std::size_t>(bytes));
         logger_.print("Channel Selector: handshake checking");
-        if (newConnection->handshake(request, &attributes) == 0) {
+        if (protocol->handshake(request, &attributes) == 0) {
             handshakeOk = true;
             break;
         }
@@ -104,7 +101,7 @@ void ChannelSelector::handleSocket(std::unique_ptr<IClientSocket> socket) {
 
     if (!handshakeOk) {
         logger_.print("Channel Selector: unable to find protocol");
-        newConnection->close();
+        socket->closeSocket();
         return;
     }
 
@@ -112,17 +109,20 @@ void ChannelSelector::handleSocket(std::unique_ptr<IClientSocket> socket) {
 
     if (!channels_.hasChannel(attributes.channel)) {
         logger_.print("Channel Selector: Channel Not found");
-        newConnection->send(kHttpNotFound);
-        newConnection->close();
+        socket->send(kHttpNotFound);
+        socket->closeSocket();
         return;
     }
 
-    if (!newConnection->send(attributes.response)) {
-        newConnection->close();
+    if (!socket->send(attributes.response)) {
+        socket->closeSocket();
         return;
     }
 
-    newConnection->setNonBlocking(true);
+    socket->setSocketNonBlocking(true);
+
+    auto newConnection =
+        std::make_unique<Connection>(std::move(socket), std::move(protocol));
 
     logger_.print("Channel Selector: Connection sent to: " +
                   attributes.channel);

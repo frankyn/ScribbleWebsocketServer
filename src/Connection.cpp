@@ -5,10 +5,10 @@
 #include <utility>
 
 Connection::Connection(std::unique_ptr<IClientSocket> socket,
-                       std::unique_ptr<WSProtocol> protocol)
+                       std::unique_ptr<WSFrameCodec> codec)
     : uniqueID_(gen_random(10)),
       socket_(std::move(socket)),
-      protocol_(std::move(protocol)) {}
+      codec_(std::move(codec)) {}
 
 std::string Connection::gen_random(std::size_t len) {
     static constexpr std::string_view kAlphanum =
@@ -51,6 +51,14 @@ bool Connection::send(std::span<const char> data) {
     return socket_->send(data);
 }
 
+bool Connection::sendMessage(std::string_view payload, WSOpcode opcode) {
+    if (!socket_ || !codec_) {
+        return false;
+    }
+    const std::string encoded = codec_->encode(payload, opcode);
+    return socket_->send(encoded);
+}
+
 bool Connection::setNonBlocking(bool enabled) {
     return socket_ && socket_->setSocketNonBlocking(enabled);
 }
@@ -62,26 +70,36 @@ int Connection::close() {
     return socket_->closeSocket();
 }
 
-int Connection::handshake(std::string_view input,
-                          WSAttributes* attributes) const {
-    if (!protocol_) {
-        return -1;
+std::optional<IncomingMessage> Connection::nextMessage() {
+    if (!codec_ || buffer_.empty()) {
+        return std::nullopt;
     }
-    return protocol_->handshake(input, attributes);
+
+    const std::size_t msgLength = codec_->packetRealLength(buffer_);
+    if (msgLength == 0 || !codec_->packetComplete(buffer_)) {
+        return std::nullopt;
+    }
+
+    const std::string_view rawFrame(buffer_.data(), msgLength);
+    IncomingMessage msg;
+    msg.opcode = codec_->packetOpcode(rawFrame);
+    msg.payload = codec_->decode(rawFrame);
+    buffer_.erase(0, msgLength);
+    return msg;
 }
 
 std::string Connection::decode(std::string_view input) const {
-    if (!protocol_) {
+    if (!codec_) {
         return {};
     }
-    return protocol_->decode(input);
+    return codec_->decode(input);
 }
 
 std::string Connection::encode(std::string_view input, WSOpcode opcode) const {
-    if (!protocol_) {
+    if (!codec_) {
         return {};
     }
-    return protocol_->encode(input, opcode);
+    return codec_->encode(input, opcode);
 }
 
 std::size_t Connection::appendBuffer(std::string_view input) {
@@ -95,15 +113,15 @@ std::size_t Connection::setBuffer(std::string input) {
 }
 
 bool Connection::packetComplete(std::string_view input) const {
-    return protocol_ && protocol_->packetComplete(input);
+    return codec_ && codec_->packetComplete(input);
 }
 
 std::size_t Connection::packetLength(std::string_view input) const {
-    return protocol_ ? protocol_->packetRealLength(input) : 0;
+    return codec_ ? codec_->packetRealLength(input) : 0;
 }
 
 WSOpcode Connection::packetOpcode(std::string_view input) const {
-    return protocol_ ? protocol_->packetOpcode(input) : WSOpcode::Continuation;
+    return codec_ ? codec_->packetOpcode(input) : WSOpcode::Continuation;
 }
 
 const std::string& Connection::getBuffer() const noexcept { return buffer_; }

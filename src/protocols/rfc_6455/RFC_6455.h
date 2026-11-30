@@ -24,20 +24,13 @@ public:
     RFC_6455(RFC_6455&&) = delete;
     RFC_6455& operator=(RFC_6455&&) = delete;
 
-    void packetLength(std::string_view input,
-                      WSPacketLength* pcktLen) const override;
-
-    [[nodiscard]] std::size_t packetRealLength(
-        std::string_view input) const override;
-
-    [[nodiscard]] bool packetComplete(std::string_view input) const override;
-
-    [[nodiscard]] bool packetFragmented(std::string_view input) const override;
-
     [[nodiscard]] int handshake(std::string_view input,
                                 WSAttributes* response) const override;
 
-    [[nodiscard]] bool hasMask(std::string_view input) const override;
+    [[nodiscard]] bool packetComplete(std::string_view input) const override;
+
+    [[nodiscard]] std::size_t packetRealLength(
+        std::string_view input) const override;
 
     [[nodiscard]] WSOpcode packetOpcode(std::string_view input) const override;
 
@@ -46,6 +39,11 @@ public:
     [[nodiscard]] std::string encode(
         std::string_view input,
         WSOpcode opcode = WSOpcode::Text) const override;
+
+    // Frame inspection helpers specific to RFC 6455
+    void packetLength(std::string_view input, WSPacketLength* pcktLen) const;
+    [[nodiscard]] static bool hasMask(std::string_view input);
+    [[nodiscard]] static bool packetFragmented(std::string_view input);
 
 private:
     std::size_t maxMessageSize_;

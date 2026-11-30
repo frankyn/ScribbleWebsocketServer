@@ -28,28 +28,31 @@ struct WSPacketLength {
     std::size_t payloadOffset = 0;
 };
 
-class WSProtocol {
+class WSHandshake {
 public:
-    WSProtocol() = default;
-    virtual ~WSProtocol() = default;
+    WSHandshake() = default;
+    virtual ~WSHandshake() = default;
 
-    WSProtocol(const WSProtocol&) = delete;
-    WSProtocol& operator=(const WSProtocol&) = delete;
-    WSProtocol(WSProtocol&&) = delete;
-    WSProtocol& operator=(WSProtocol&&) = delete;
+    WSHandshake(const WSHandshake&) = delete;
+    WSHandshake& operator=(const WSHandshake&) = delete;
+    WSHandshake(WSHandshake&&) = delete;
+    WSHandshake& operator=(WSHandshake&&) = delete;
 
     [[nodiscard]] virtual int handshake(std::string_view input,
                                         WSAttributes* response) const = 0;
+};
 
-    [[nodiscard]] virtual bool hasMask(std::string_view input) const = 0;
+class WSFrameCodec {
+public:
+    WSFrameCodec() = default;
+    virtual ~WSFrameCodec() = default;
+
+    WSFrameCodec(const WSFrameCodec&) = delete;
+    WSFrameCodec& operator=(const WSFrameCodec&) = delete;
+    WSFrameCodec(WSFrameCodec&&) = delete;
+    WSFrameCodec& operator=(WSFrameCodec&&) = delete;
 
     [[nodiscard]] virtual bool packetComplete(std::string_view input) const = 0;
-
-    [[nodiscard]] virtual bool packetFragmented(
-        std::string_view input) const = 0;
-
-    virtual void packetLength(std::string_view input,
-                              WSPacketLength* packetLength) const = 0;
 
     [[nodiscard]] virtual std::size_t packetRealLength(
         std::string_view input) const = 0;
@@ -61,6 +64,17 @@ public:
 
     [[nodiscard]] virtual std::string encode(
         std::string_view input, WSOpcode opcode = WSOpcode::Text) const = 0;
+};
+
+class WSProtocol : public WSHandshake, public WSFrameCodec {
+public:
+    WSProtocol() = default;
+    ~WSProtocol() override = default;
+
+    WSProtocol(const WSProtocol&) = delete;
+    WSProtocol& operator=(const WSProtocol&) = delete;
+    WSProtocol(WSProtocol&&) = delete;
+    WSProtocol& operator=(WSProtocol&&) = delete;
 };
 
 class IProtocolFactory {

@@ -16,21 +16,45 @@
 #include "Channel.h"
 #include "Connection.h"
 
-class IChannelRegistry {
+class IChannelRouter {
+public:
+    IChannelRouter() = default;
+    virtual ~IChannelRouter() = default;
+
+    IChannelRouter(const IChannelRouter&) = delete;
+    IChannelRouter& operator=(const IChannelRouter&) = delete;
+    IChannelRouter(IChannelRouter&&) = delete;
+    IChannelRouter& operator=(IChannelRouter&&) = delete;
+
+    [[nodiscard]] virtual bool hasChannel(
+        std::string_view channelKey) const = 0;
+    virtual bool addConnectionToChannel(std::string_view channelKey,
+                                        std::unique_ptr<Connection> conn) = 0;
+};
+
+class IChannelSyncTarget {
+public:
+    IChannelSyncTarget() = default;
+    virtual ~IChannelSyncTarget() = default;
+
+    IChannelSyncTarget(const IChannelSyncTarget&) = delete;
+    IChannelSyncTarget& operator=(const IChannelSyncTarget&) = delete;
+    IChannelSyncTarget(IChannelSyncTarget&&) = delete;
+    IChannelSyncTarget& operator=(IChannelSyncTarget&&) = delete;
+
+    virtual void syncChannels(const std::vector<ChannelRecord>& records) = 0;
+};
+
+class IChannelRegistry : public IChannelRouter, public IChannelSyncTarget {
 public:
     IChannelRegistry() = default;
-    virtual ~IChannelRegistry() = default;
+    ~IChannelRegistry() override = default;
 
     IChannelRegistry(const IChannelRegistry&) = delete;
     IChannelRegistry& operator=(const IChannelRegistry&) = delete;
     IChannelRegistry(IChannelRegistry&&) = delete;
     IChannelRegistry& operator=(IChannelRegistry&&) = delete;
 
-    [[nodiscard]] virtual bool hasChannel(
-        std::string_view channelKey) const = 0;
-    virtual bool addConnectionToChannel(std::string_view channelKey,
-                                        std::unique_ptr<Connection> conn) = 0;
-    virtual void syncChannels(const std::vector<ChannelRecord>& records) = 0;
     virtual void doBeat() = 0;
     [[nodiscard]] virtual std::size_t usersConnected() const = 0;
     [[nodiscard]] virtual std::string availableChannels() const = 0;

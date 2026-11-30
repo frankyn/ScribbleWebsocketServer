@@ -13,28 +13,35 @@ Using `make` (inside `src/`):
 ```bash
 make -C src
 make -C src unit
+make -C src tidy
 ```
 
-Using `cmake` (generates `compile_commands.json` for `clang-tidy` and runs all unit tests):
+Using `cmake` (generates `compile_commands.json` and runs all unit tests):
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-Static analysis with `clang-tidy`:
+Sanitizer verification (ASan/UBSan or TSan):
 ```bash
-clang-tidy -p build src/*.cpp src/*.cc src/common/*.cpp src/mysql/*.cpp src/protocols/rfc_6455/*.cpp src/protocols/rfc_6455/base64/*.cpp src/protocols/rfc_6455/sha1/*.cpp src/scriptloader/*.cc
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+cmake --build build-asan -j && ctest --test-dir build-asan --output-on-failure
+
+cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
+cmake --build build-tsan -j && ctest --test-dir build-tsan --output-on-failure
 ```
 
 # Usage
+
+Import `src/config/scribble.sql`, copy `src/config/config.lua.example` to `src/config/config.lua` with your MySQL credentials, then run:
 
 ```bash
 cd src
 ./Scribble
 
 console:
-	help - a list of commands
+	help - list of commands
 	connected - connected user count
 	channels - list of channels
 	quit - stop server

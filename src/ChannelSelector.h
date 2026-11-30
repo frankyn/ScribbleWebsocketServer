@@ -1,9 +1,9 @@
 #ifndef CHANNEL_SELECTOR_HEADER
 #define CHANNEL_SELECTOR_HEADER
 
-#include <atomic>
 #include <chrono>
 #include <memory>
+#include <stop_token>
 #include <thread>
 
 #include "./common/ILogger.h"
@@ -17,7 +17,7 @@
 class ChannelSelector {
 public:
     ChannelSelector(
-        ConnectionsWaiting& waiting, IChannelRegistry& channels,
+        ConnectionsWaiting& waiting, IChannelRouter& channels,
         const IProtocolFactory& protocolFactory, ILogger& logger,
         std::chrono::milliseconds handshakeTimeout = std::chrono::seconds(5));
     ~ChannelSelector();
@@ -32,17 +32,16 @@ public:
     void setStatus(int s);
 
 private:
-    void runLoop();
+    void runLoop(const std::stop_token& stopToken);
     void handleSocket(std::unique_ptr<IClientSocket> socket);
 
     ConnectionsWaiting& connectionsWaiting_;
-    IChannelRegistry& channels_;
+    IChannelRouter& channels_;
     const IProtocolFactory& protocolFactory_;
     ILogger& logger_;
     std::chrono::milliseconds handshakeTimeout_;
 
-    std::atomic<bool> status_{false};
-    std::thread worker_;
+    std::jthread worker_;
 };
 
 #endif

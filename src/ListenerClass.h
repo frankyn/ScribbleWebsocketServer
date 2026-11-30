@@ -1,28 +1,28 @@
 #ifndef LISTENER_HEADER
 #define LISTENER_HEADER
 
-#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <stop_token>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "./common/ILogger.h"
 #include "./common/TCPListener.h"
-#include "./mysql/IDatabase.h"
 #include "./protocols/WSProtocol.h"
 #include "ChannelRegistry.h"
 #include "ChannelSelector.h"
+#include "ChannelSynchronizer.h"
 #include "ConnectionsWaiting.h"
 #include "ServerConfig.h"
 
 class ListenerClass {
 public:
     ListenerClass(ServerConfig config, ITcpListener& listenerSocket,
-                  IChannelRepository& channelRepository,
+                  IChannelSynchronizer& synchronizer,
                   IChannelRegistry& channels,
                   const IProtocolFactory& protocolFactory, ILogger& logger);
     ~ListenerClass();
@@ -44,12 +44,12 @@ public:
     int checkForUpdates();
 
 private:
-    void runLoop();
+    void runLoop(const std::stop_token& stopToken);
     void doBeat();
 
     ServerConfig config_;
     ITcpListener& listenerSocket_;
-    IChannelRepository& channelRepository_;
+    IChannelSynchronizer& synchronizer_;
     IChannelRegistry& channels_;
     const IProtocolFactory& protocolFactory_;
     ILogger& logger_;
@@ -57,9 +57,7 @@ private:
     ConnectionsWaiting connectionsWaiting_;
     std::vector<std::unique_ptr<ChannelSelector>> chselect_;
 
-    std::atomic<bool> status_{false};
-    std::thread worker_;
-    std::chrono::steady_clock::time_point lastUpdateCheck_;
+    std::jthread worker_;
     std::chrono::steady_clock::time_point lastBeat_;
 };
 

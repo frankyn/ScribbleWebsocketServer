@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -12,10 +13,15 @@
 #include "./common/TCPClient.h"
 #include "./protocols/WSProtocol.h"
 
+struct IncomingMessage {
+    WSOpcode opcode = WSOpcode::Text;
+    std::string payload;
+};
+
 class Connection {
 public:
     Connection(std::unique_ptr<IClientSocket> socket,
-               std::unique_ptr<WSProtocol> protocol);
+               std::unique_ptr<WSFrameCodec> codec);
     ~Connection() = default;
 
     Connection(const Connection&) = delete;
@@ -29,11 +35,13 @@ public:
 
     [[nodiscard]] ssize_t recv(std::span<char> outBuffer);
     bool send(std::span<const char> data);
+    bool sendMessage(std::string_view payload,
+                     WSOpcode opcode = WSOpcode::Text);
     bool setNonBlocking(bool enabled);
     int close();
 
-    [[nodiscard]] int handshake(std::string_view input,
-                                WSAttributes* attributes) const;
+    [[nodiscard]] std::optional<IncomingMessage> nextMessage();
+
     [[nodiscard]] std::string decode(std::string_view input) const;
     [[nodiscard]] std::string encode(std::string_view input,
                                      WSOpcode opcode = WSOpcode::Text) const;
@@ -52,7 +60,7 @@ private:
     std::string buffer_;
 
     std::unique_ptr<IClientSocket> socket_;
-    std::unique_ptr<WSProtocol> protocol_;
+    std::unique_ptr<WSFrameCodec> codec_;
 };
 
 #endif

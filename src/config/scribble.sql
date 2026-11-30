@@ -10,7 +10,6 @@ CREATE TABLE `apps` (
 LOCK TABLES `apps` WRITE;
 /*Sample Data*/
 /*!40000 ALTER TABLE `apps` DISABLE KEYS */;
-INSERT INTO `apps` VALUES (4,'ScribbleChat','scribblechat_channel','ZnVuY3Rpb24gaW5pdCAoICkgXHJcblxyXG5lbmRcclxuXHJcbmZ1bmN0aW9uIG9uQmVhdCAoIClcclxuICAgICByZXR1cm4gXCJcIlxyXG5lbmRcclxuXHJcbmZ1bmN0aW9uIG9uTWVzc2FnZSAoIHVpZCwgbXNnIClcclxuCWJyb2FkY2FzdCAoIHVpZCwgbXNnIClcclxuCXJldHVybiBcIlwiXHJcbmVuZFxyXG5cclxuZnVuY3Rpb24gb25Db25uZWN0ICggdWlkIClcclxuCXJldHVybiBcIlwiXHJcbmVuZFxyXG5cclxuZnVuY3Rpb24gb25EaXNjb25uZWN0ICggdWlkIClcclxuICAgICAgICBicm9hZGNhc3QodWlkLCBcIlVzZXIgZGlzY29ubmVjdGVkXCIpXHJcbglyZXR1cm4gXCJcIlxyXG5lbmQ=');
+INSERT INTO `apps` VALUES (4,'ScribbleChat','scribblechat_channel','function init()\nend\n\nfunction onBeat()\n    return ""\nend\n\nfunction onMessage(uid, msg)\n    broadcast(uid, msg)\n    return ""\nend\n\nfunction onConnect(uid)\n    return ""\nend\n\nfunction onDisconnect(uid)\n    broadcast(uid, "User disconnected")\n    return ""\nend\n');
 /*!40000 ALTER TABLE `apps` ENABLE KEYS */;
 UNLOCK TABLES;
-

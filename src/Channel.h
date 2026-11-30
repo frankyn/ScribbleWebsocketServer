@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -66,7 +67,7 @@ public:
 private:
     static void limitReached(Connection& conn);
 
-    void runLoop();
+    void runLoop(const std::stop_token& stopToken);
     void drainPendingConnections();
     void applyPendingScriptUpdate();
     void handleConnectionEvent(const PollEvent& event);
@@ -95,10 +96,9 @@ private:
     std::unordered_set<const Connection*> activeConnectionPtrs_;
     std::unordered_set<std::string> pendingDisconnects_;
 
-    std::atomic<bool> status_{false};
     std::atomic<bool> beatRequested_{false};
     std::atomic<std::size_t> connectedCount_{0};
-    std::thread worker_;
+    std::jthread worker_;
 };
 
 #endif

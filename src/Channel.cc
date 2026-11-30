@@ -28,26 +28,26 @@ Channel::Channel(int channelId, std::string dbKey, std::string channelName,
 Channel::~Channel() { stop(); }
 
 void Channel::start() {
-    bool expected = false;
-    if (!status_.compare_exchange_strong(expected, true)) {
+    if (worker_.joinable()) {
         return;
     }
-    worker_ = std::thread(&Channel::runLoop, this);
+    worker_ = std::jthread(
+        [this](const std::stop_token& token) { runLoop(token); });
 }
 
 void Channel::stop() {
-    status_.store(false);
-    if (poller_) {
-        poller_->wake();
-    }
     if (worker_.joinable()) {
+        worker_.request_stop();
+        if (poller_) {
+            poller_->wake();
+        }
         worker_.join();
     }
 }
 
 void Channel::setStatus(int status) {
     if (status == 0) {
-        status_.store(false);
+        worker_.request_stop();
         if (poller_) {
             poller_->wake();
         }
@@ -106,8 +106,7 @@ int Channel::broadcast(std::string_view uid, std::string_view buffer) {
         if (connId == uid || pendingDisconnects_.contains(connId)) {
             continue;
         }
-        const std::string msg = conn->encode(buffer);
-        if (!conn->send(msg)) {
+        if (!conn->sendMessage(buffer)) {
             pendingDisconnects_.insert(connId);
         }
     }
@@ -121,8 +120,7 @@ int Channel::sendTo(std::string_view uid, std::string_view buffer) {
     }
     const auto it = connections_.find(targetId);
     if (it != connections_.end()) {
-        const std::string msg = it->second->encode(buffer);
-        if (!it->second->send(msg)) {
+        if (!it->second->sendMessage(buffer)) {
             pendingDisconnects_.insert(targetId);
         }
     }
@@ -140,12 +138,11 @@ int Channel::getID() const noexcept { return channelID_; }
 const std::string& Channel::getDBKey() const noexcept { return channelDBKey_; }
 
 void Channel::limitReached(Connection& conn) {
-    const std::string msg = conn.encode("User limit reached!");
-    conn.send(msg);
+    conn.sendMessage("User limit reached!");
     conn.close();
 }
 
-void Channel::runLoop() {
+void Channel::runLoop(const std::stop_token& stopToken) {
     logger_.print("Channel " + name_ + " is being setup");
 
     if (logicModule_) {
@@ -163,7 +160,7 @@ void Channel::runLoop() {
 
     logger_.print("Channel " + name_ + " ready...");
 
-    while (status_.load()) {
+    while (!stopToken.stop_requested()) {
         drainPendingConnections();
         applyPendingScriptUpdate();
 
@@ -265,63 +262,64 @@ void Channel::handleConnectionEvent(const PollEvent& event) {
 
     if (event.readable) {
         std::array<char, 4096> buffer{};
-        const ssize_t bytes = conn->recv(buffer);
-        if (bytes == 0) {
-            logger_.print("User disconnected");
-            pendingDisconnects_.insert(connId);
-            return;
-        }
-        if (bytes < 0) {
-            if (errno != EAGAIN && errno != EWOULDBLOCK) {
-                logger_.print("User disconnected");
-                pendingDisconnects_.insert(connId);
+        bool disconnected = false;
+        while (true) {
+            const ssize_t bytes = conn->recv(buffer);
+            if (bytes > 0) {
+                const auto count = static_cast<std::size_t>(bytes);
+                if (conn->getBuffer().size() + count > kMaxReceiveBufferBytes) {
+                    disconnected = true;
+                    break;
+                }
+                conn->appendBuffer(std::string_view(buffer.data(), count));
+                continue;
             }
-            return;
+            if (bytes == 0) {
+                logger_.print("User disconnected");
+                disconnected = true;
+                break;
+            }
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                break;
+            }
+            logger_.print("User disconnected");
+            disconnected = true;
+            break;
         }
 
-        const auto count = static_cast<std::size_t>(bytes);
-        if (conn->getBuffer().size() + count > kMaxReceiveBufferBytes) {
-            pendingDisconnects_.insert(connId);
-            return;
-        }
-
-        conn->appendBuffer(std::string_view(buffer.data(), count));
+        // Deliver any complete frames that arrived before EOF/disconnect
         processConnectionBuffer(*conn);
+        if (disconnected) {
+            pendingDisconnects_.insert(connId);
+        }
     }
 }
 
 void Channel::processConnectionBuffer(Connection& conn) {
     const std::string connId = conn.getID();
     while (!pendingDisconnects_.contains(connId)) {
-        const std::string& buf = conn.getBuffer();
-        const std::size_t msgLength = conn.packetLength(buf);
-        if (msgLength == 0 || !conn.packetComplete(buf)) {
+        const auto msg = conn.nextMessage();
+        if (!msg) {
             break;
         }
 
-        const std::string rawFrame = buf.substr(0, msgLength);
-        const WSOpcode opcode = conn.packetOpcode(rawFrame);
-        const std::string decoded = conn.decode(rawFrame);
-        conn.setBuffer(buf.substr(msgLength));
-
-        if (opcode == WSOpcode::Close) {
+        if (msg->opcode == WSOpcode::Close) {
             pendingDisconnects_.insert(connId);
             break;
         }
-        if (opcode == WSOpcode::Ping) {
-            const std::string pong = conn.encode(decoded, WSOpcode::Pong);
-            if (!conn.send(pong)) {
+        if (msg->opcode == WSOpcode::Ping) {
+            if (!conn.sendMessage(msg->payload, WSOpcode::Pong)) {
                 pendingDisconnects_.insert(connId);
                 break;
             }
             continue;
         }
-        if (opcode == WSOpcode::Pong) {
+        if (msg->opcode == WSOpcode::Pong) {
             continue;
         }
 
-        if (!decoded.empty() && logicModule_) {
-            const SLArg args{connId, decoded};
+        if (!msg->payload.empty() && logicModule_) {
+            const SLArg args{connId, msg->payload};
             logicModule_->call("onMessage", args);
         }
     }

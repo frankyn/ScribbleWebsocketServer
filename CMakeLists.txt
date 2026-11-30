@@ -37,7 +37,9 @@ add_library(scribble_lib STATIC
     src/ConnectionsWaiting.cpp
     src/Channel.cc
     src/ChannelRegistry.cpp
+    src/ChannelSynchronizer.cpp
     src/ChannelSelector.cpp
+    src/Console.cpp
     src/ListenerClass.cpp
 )
 
