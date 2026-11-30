@@ -16,11 +16,11 @@
 */
 class Database {
 public:
-    virtual ~Database() {}
+    virtual ~Database() = default;
 
-    virtual int query(std::string) = 0;
+    virtual int query(const std::string &) = 0;
 
-    virtual int exec(std::string) = 0;
+    virtual int exec(const std::string &) = 0;
 
     virtual int hasNext() = 0;
 

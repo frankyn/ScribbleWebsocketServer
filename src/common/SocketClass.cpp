@@ -1,6 +1,6 @@
 #include "SocketClass.h"
 
-SocketClass::SocketClass() : socketDesc(-1) {
+SocketClass::SocketClass()  {
     tempLen = sizeof(tempInfo);
 }
 
@@ -35,7 +35,7 @@ int SocketClass::newSocket(int socket_family, int socket_type, int protocol) {
             throw LogString("Unable to create a new socket");
         }
         return socketDesc;
-    } catch (LogString e) {
+    } catch (const LogString &e) {
         Log ("Socket: " + e);
         return -1;
     }
@@ -47,7 +47,7 @@ void SocketClass::setNonBlocking(int desc) {
         if (fcntl(desc, F_SETFL, O_NONBLOCK) < 0) {
             throw LogString("Unable to set non-blocking");
         }
-    } catch (LogString e) {
+    } catch (const LogString &e) {
         Log("Socket: " + e);
     }
 
@@ -65,7 +65,7 @@ void SocketClass::setTimeout(int desc, int sec, int usec) {
         if (setsockopt(desc, SOL_SOCKET, SO_SNDTIMEO, &timeout,
                        sizeof(timeout)) < 0)
             throw LogString("setsockopt failed");
-    } catch (LogString e) {
+    } catch (const LogString &e) {
         Log("Socket: " + e);
     }
 }

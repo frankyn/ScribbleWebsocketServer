@@ -9,7 +9,7 @@ public:
 
     TCPClient(int);
 
-    ~TCPClient();
+    ~TCPClient() override;
 
     int connect(const char *, const char *);
 

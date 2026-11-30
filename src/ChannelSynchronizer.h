@@ -13,7 +13,7 @@
 */
 class ChannelSynchronizer {
 public:
-    typedef std::chrono::steady_clock Clock;
+    using Clock = std::chrono::steady_clock;
 
     ChannelSynchronizer(ChannelSource &source, ChannelFactory &factory,
                         ChannelRegistry &registry, std::chrono::seconds interval);

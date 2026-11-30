@@ -4,7 +4,7 @@
 #include <string>
 #include <mutex>
 
-typedef std::string LogString;
+using LogString = std::string;
 
 /*
     LogSink:
@@ -14,7 +14,7 @@ typedef std::string LogString;
 */
 class LogSink {
 public:
-    virtual ~LogSink() {}
+    virtual ~LogSink() = default;
 
     virtual void write(const LogString &line) = 0;
 };
@@ -22,9 +22,9 @@ public:
 // Appends each line to a file (default: logs/logger.txt).
 class FileLogSink : public LogSink {
 public:
-    explicit FileLogSink(const std::string &path = "logs/logger.txt");
+    explicit FileLogSink(std::string path = "logs/logger.txt");
 
-    void write(const LogString &line);
+    void write(const LogString &line) override;
 
 private:
     std::string path;
@@ -33,6 +33,10 @@ private:
 // Process-wide logger. The sink can be replaced with setSink().
 class Logger {
 public:
+    Logger(Logger const &) = delete;
+
+    Logger &operator=(Logger const &) = delete;
+
     static Logger *Instance();
 
     // Logger does not take ownership; the sink must outlive its use.
@@ -43,9 +47,6 @@ public:
 private:
     Logger();
 
-    Logger(Logger const &);
-
-    Logger &operator=(Logger const &);
 
     std::mutex lock;
     FileLogSink defaultSink;

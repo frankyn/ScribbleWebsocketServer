@@ -17,6 +17,10 @@ public:
 
     ~Connection();
 
+    Connection(const Connection &) = delete;
+
+    Connection &operator=(const Connection &) = delete;
+
     int getSocket();
 
     std::string getSocket_str();
@@ -38,7 +42,7 @@ public:
 
     int close();
 
-    int handshake(std::string, WSAttributes *);
+    int handshake(const std::string &, WSAttributes *);
 
     // Add bytes read from the socket to the incoming buffer.
     void appendIncoming(const std::string &data);
@@ -49,10 +53,6 @@ public:
     bool nextMessage(std::string &message);
 
 private:
-    Connection(const Connection &);
-
-    Connection &operator=(const Connection &);
-
     static std::string generateID(int len);
 
     std::string uniqueID;

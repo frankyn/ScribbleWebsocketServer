@@ -1,19 +1,17 @@
 #include "TCPListener.h"
 
-TCPListener::TCPListener() : isBinded(false), isListening(false) {
+TCPListener::TCPListener()  {
     tcpSocket();
 }
 
-TCPListener::~TCPListener() {
-
-}
+TCPListener::~TCPListener() = default;
 
 void TCPListener::resetPort(int desc) {
     int yes = 1;
     try {
         if (setsockopt(desc, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(int)) < 0)
             throw LogString("Unable to reuse port");
-    } catch (LogString e) {
+    } catch (const LogString &e) {
         Log("Socket: " + e);
     }
 }
@@ -33,7 +31,7 @@ bool TCPListener::bind(int port) {
                 throw LogString("Unable to bind port");
             }
             isBinded = true;
-        } catch (LogString e) {
+        } catch (const LogString &e) {
             Log("Socket: " + e);
             return false;
         }
@@ -49,7 +47,7 @@ bool TCPListener::listen(int queue) {
                 throw LogString("Unable to listen on port");
             }
             isListening = true;
-        } catch (LogString e) {
+        } catch (const LogString &e) {
             Log("Socket: " + e);
             return false;
         }

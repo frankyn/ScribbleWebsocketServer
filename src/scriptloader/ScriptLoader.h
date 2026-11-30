@@ -35,27 +35,27 @@ class ScriptLoader : public ScriptEngine {
 public:
     ScriptLoader();
 
-    ~ScriptLoader();
+    ~ScriptLoader() override;
 
-    void call(std::string);
+    void call(const std::string &) override;
 
-    void call(std::string, SLArg);
+    void call(const std::string &, const SLArg &) override;
 
-    void focusVar(std::string);
+    void focusVar(const std::string &);
 
-    int load(std::string);
+    int load(const std::string &);
 
-    int loadText(std::string);
+    int loadText(const std::string &) override;
 
-    int loadLib(std::string);
+    int loadLib(const std::string &);
 
-    int addProc(lua_CFunction, void *, const std::string);
+    int addProc(lua_CFunction, void *, const std::string &);
 
-    int getTableValue_int(std::string);
+    int getTableValue_int(const std::string &);
 
-    int getValue_int(std::string);
+    int getValue_int(const std::string &);
 
-    std::string getTableValue_str(std::string);
+    std::string getTableValue_str(const std::string &);
 
 private:
     int reportError(int, const std::string &);

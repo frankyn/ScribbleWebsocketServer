@@ -7,7 +7,7 @@ class TCPListener : public SocketClass {
 public:
     TCPListener();
 
-    ~TCPListener();
+    ~TCPListener() override;
 
     void resetPort(int);
 
@@ -19,7 +19,7 @@ public:
 
 private:
     int portNumber, queueList;
-    bool isBinded, isListening;
+    bool isBinded{false}, isListening{false};
 };
 
 #endif
