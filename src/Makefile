@@ -1,5 +1,6 @@
 CXX = g++
-CXXFLAGS = -Wall -g -std=c++11 -pthread
+# Threads use std::jthread (C++20); GCC still needs -pthread to link it.
+CXXFLAGS = -Wall -g -std=c++20 -pthread
 LDLIBS = -pthread -llua5.1 -lmysqlclient
 EXECUTABLE = Scribble
 

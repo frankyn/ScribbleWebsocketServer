@@ -3,8 +3,11 @@
 A c++ hobby project started in 2012. 
 
 # Environment Reqs:
+
+A C++20 compiler with `std::jthread` support (GCC 10+ or Clang 17+ with libstdc++), plus:
+
 ```
-$ sudo apt-get install liblua5.1-0-dev libmysqlclient-dev 
+$ sudo apt-get install liblua5.1-0-dev libmysqlclient-dev
 ```
 
 # Build

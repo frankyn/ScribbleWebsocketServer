@@ -42,7 +42,7 @@ void Channel::start() {
         logicModule->loadText(this->scriptFile);
         logicModule->call("init");
     }
-    ThreadClass::Start(this);
+    ThreadClass::Start();
 }
 
 void Channel::stop() {
@@ -68,7 +68,7 @@ void Channel::updateScript(const std::string &script) {
 void Channel::Setup() {
 }
 
-void Channel::Execute(void *arg) {
+void Channel::Execute() {
     Log("Channel " + this->name + " ready...");
 
     while (!StopRequested()) {

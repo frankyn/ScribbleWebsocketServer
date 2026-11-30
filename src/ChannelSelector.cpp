@@ -19,7 +19,7 @@ void ChannelSelector::Setup() {
     Log("Channel Selector: started");
 }
 
-void ChannelSelector::Execute(void *arg) {
+void ChannelSelector::Execute() {
     while (!StopRequested()) {
         int desc = 0;
         if (queue.pop(desc, QUEUE_POLL_MS)) {

@@ -55,7 +55,7 @@ public:
 private:
     void Setup();
 
-    void Execute(void *);
+    void Execute();
 
     ServerConfig config;
     ChannelRegistry &registry;

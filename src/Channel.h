@@ -69,7 +69,7 @@ private:
     // Thread Polymorphism
     void Setup();
 
-    void Execute(void *);
+    void Execute();
 
     void readFrom(Connection *);
 

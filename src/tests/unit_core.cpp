@@ -6,7 +6,9 @@
     Build and run from src/:
         make unit && ./tests/unit_core
 */
+#include <atomic>
 #include <cassert>
+#include <chrono>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -140,6 +142,45 @@ static std::string readAll(int fd) {
 
 // ---- Tests ---------------------------------------------------------------
 
+class CountingThread : public ThreadClass {
+public:
+    CountingThread() : setups(0), loops(0) {}
+
+    ~CountingThread() { RequestStop(); Wait(); }
+
+    std::atomic<int> setups, loops;
+
+private:
+    void Setup() { ++setups; }
+
+    void Execute() {
+        while (!StopRequested()) {
+            ++loops;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+};
+
+void threadClassStartsAndStops() {
+    CountingThread worker;
+    assert(worker.Start());
+    assert(!worker.Start());  // already started
+    while (worker.loops == 0) {
+        std::this_thread::yield();
+    }
+    assert(worker.setups == 1);
+    worker.RequestStop();
+    worker.Wait();
+    assert(!worker.IsRunning());
+    worker.Wait();  // second join is a no-op
+
+    // A stopped thread can be started again.
+    assert(worker.Start());
+    worker.RequestStop();
+    worker.Wait();
+    assert(worker.setups == 2);
+}
+
 void connectionQueueHandsOffInOrder() {
     ConnectionQueue queue;
     queue.push(7);
@@ -175,7 +216,7 @@ void connectionBuffersPartialMessages() {
     assert(!connection.nextMessage(message));
 
     // Fragments ending in a final frame decode as one message.
-    connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 13));
+    connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 11));
     assert(connection.nextMessage(message) && message == "Hello");
 
     // Two complete messages in one read are both delivered.
@@ -363,6 +404,7 @@ int main() {
 
     RUN(loggerWritesToInjectedSink);
     Logger::Instance()->setSink(&quiet);
+    RUN(threadClassStartsAndStops);
     RUN(connectionQueueHandsOffInOrder);
     RUN(connectionQueueWakesWaitingConsumer);
     RUN(connectionBuffersPartialMessages);
