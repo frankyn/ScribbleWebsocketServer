@@ -25,11 +25,11 @@ bool TCPListener::bind(int port) {
             //setNonBlocking(socketDesc);
             resetPort(socketDesc);
 
+            info = sockaddr_in{};
             info.sin_family = AF_INET;
             info.sin_port = htons(portNumber);
             info.sin_addr.s_addr = htonl(INADDR_ANY);
-            memset(info.sin_zero, '\0', sizeof(info.sin_zero));
-            if (::bind(socketDesc, (sockaddr * ) & info, sizeof(sockaddr)) == -1) {
+            if (::bind(socketDesc, reinterpret_cast<sockaddr *>(&info), sizeof(info)) == -1) {
                 throw LogString("Unable to bind port");
             }
             isBinded = true;

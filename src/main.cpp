@@ -34,7 +34,7 @@ int main(int argc, char **args) {
     LuaChannelFactory channelFactory(std::vector<std::string>(1, "lualibs/json.lua"));
     ChannelRegistry registry;
     ChannelSynchronizer synchronizer(channelSource, channelFactory, registry,
-                                     config.scriptUpdateDelay);
+                                     std::chrono::seconds(config.scriptUpdateDelay));
     RFC_6455_Factory protocols;
 
     Server server(config, registry, synchronizer, protocols);

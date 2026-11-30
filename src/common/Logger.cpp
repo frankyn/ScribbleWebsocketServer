@@ -1,17 +1,14 @@
 #include "Logger.h"
-#include <cstdio>
+#include <fstream>
 
 FileLogSink::FileLogSink(const std::string &path) : path(path) {
 }
 
 void FileLogSink::write(const LogString &line) {
-    FILE *fp = fopen(path.c_str(), "a+");
-    if (!fp) {
-        return;
+    std::ofstream out(path, std::ios::app);
+    if (out) {
+        out << line << '\n';
     }
-    std::string out = line + "\n";
-    fwrite(out.c_str(), sizeof(char), out.length(), fp);
-    fclose(fp);
 }
 
 Logger::Logger() : sink(&defaultSink) {

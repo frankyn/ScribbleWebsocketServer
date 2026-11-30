@@ -45,7 +45,7 @@ int RFC_6455::handshake(const std::string input, WSAttributes *response) {
     SHA1 sha1;
     sha1.Reset();
     sha1.Input(inputKey.c_str(), inputKey.length());
-    if (!sha1.Result((unsigned *) digest)) {
+    if (!sha1.Result(digest)) {
         std::cout << "Sha1: Error ocurred creating the digest" << std::endl;
         return -1;
     }
@@ -69,7 +69,7 @@ int RFC_6455::handshake(const std::string input, WSAttributes *response) {
 */
 int RFC_6455::hasMask(const std::string input) {
     if (input.empty()) return 0;
-    const unsigned char *inputBytes = (unsigned char *) input.c_str();
+    const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
 
     return (inputBytes[1] & 0x80);
 }
@@ -80,7 +80,7 @@ int RFC_6455::hasMask(const std::string input) {
 
 int RFC_6455::packetFragmented(const std::string input) {
     if (input.empty()) return 0;
-    const unsigned char *inputBytes = (unsigned char *) input.c_str();
+    const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
 
     return !(inputBytes[0] & 0x80);
 }
@@ -172,7 +172,7 @@ void RFC_6455::packetLength(const std::string input, WSPacketLength *pcktLen) {
  |                     Payload Data continued ...                |
  +---------------------------------------------------------------+
     */
-    const unsigned char *inputBytes = (unsigned char *) input.c_str();
+    const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
     pcktLen->length = inputBytes[1] & 0x7F;
 
     if (pcktLen->length == 126) {

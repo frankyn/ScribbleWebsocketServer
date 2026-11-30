@@ -3,7 +3,7 @@
 
 namespace {
     ChannelActions *actionsFrom(lua_State *state) {
-        return (ChannelActions *) lua_touserdata(state, lua_upvalueindex(1));
+        return static_cast<ChannelActions *>(lua_touserdata(state, lua_upvalueindex(1)));
     }
 
     // lua_tostring returns NULL for non-string arguments.
@@ -14,10 +14,10 @@ namespace {
 }
 
 void ChannelLuaBindings::install(ScriptLoader &script, ChannelActions *actions) {
-    script.addProc(&ChannelLuaBindings::luaLog, (void *) actions, "log");
-    script.addProc(&ChannelLuaBindings::luaBroadcast, (void *) actions, "broadcast");
-    script.addProc(&ChannelLuaBindings::luaDisconnectUser, (void *) actions, "disconnectUser");
-    script.addProc(&ChannelLuaBindings::luaSendTo, (void *) actions, "sendTo");
+    script.addProc(&ChannelLuaBindings::luaLog, actions, "log");
+    script.addProc(&ChannelLuaBindings::luaBroadcast, actions, "broadcast");
+    script.addProc(&ChannelLuaBindings::luaDisconnectUser, actions, "disconnectUser");
+    script.addProc(&ChannelLuaBindings::luaSendTo, actions, "sendTo");
 }
 
 int ChannelLuaBindings::luaLog(lua_State *state) {
