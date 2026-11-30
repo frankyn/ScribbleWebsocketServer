@@ -32,7 +32,7 @@ bool Server::start() {
     listenerSocket.setTimeout(listenerSocket.getSocket(), ACCEPT_TIMEOUT_SECONDS, 0);
     Log("Listener: Starting");
 
-    return Start() == 1;
+    return Start();
 }
 
 void Server::stop() {
@@ -55,7 +55,7 @@ void Server::stop() {
 void Server::Setup() {
 }
 
-void Server::Execute(void *arg) {
+void Server::Execute() {
     Log("Listener: Started");
     while (!StopRequested()) {
         //Check for updated scripts and new channels.
