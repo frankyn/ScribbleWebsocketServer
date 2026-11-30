@@ -1,7 +1,8 @@
 #ifndef CHANNEL_SYNCHRONIZER_HEADER
 #define CHANNEL_SYNCHRONIZER_HEADER
 
-#include <ctime>
+#include <chrono>
+#include <optional>
 #include "ChannelInterfaces.h"
 #include "ChannelRegistry.h"
 
@@ -12,21 +13,23 @@
 */
 class ChannelSynchronizer {
 public:
+    typedef std::chrono::steady_clock Clock;
+
     ChannelSynchronizer(ChannelSource &source, ChannelFactory &factory,
-                        ChannelRegistry &registry, int intervalSeconds);
+                        ChannelRegistry &registry, std::chrono::seconds interval);
 
     // Sync now. Returns false if the source could not be read.
     bool sync();
 
-    // Sync if at least intervalSeconds have passed since the last sync.
-    bool syncIfDue(time_t now);
+    // Sync if more than `interval` has passed since the last sync.
+    bool syncIfDue(Clock::time_point now = Clock::now());
 
 private:
     ChannelSource &source;
     ChannelFactory &factory;
     ChannelRegistry &registry;
-    int intervalSeconds;
-    time_t lastSync;
+    std::chrono::seconds interval;
+    std::optional<Clock::time_point> lastSync;
 };
 
 #endif

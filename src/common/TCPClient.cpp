@@ -15,19 +15,17 @@ TCPClient::~TCPClient() {
 
 void *TCPClient::get_in_addr(struct sockaddr *sa) {
     if (sa->sa_family == AF_INET) {
-        return &(((struct sockaddr_in *) sa)->sin_addr);
+        return &(reinterpret_cast<sockaddr_in *>(sa)->sin_addr);
     }
 
-    return &(((struct sockaddr_in6 *) sa)->sin6_addr);
+    return &(reinterpret_cast<sockaddr_in6 *>(sa)->sin6_addr);
 }
 
 int TCPClient::connect(const char *ip, const char *port) {
     int rv;
     char s[INET6_ADDRSTRLEN];
-    addrinfo hints, *servinfo, *p;
+    addrinfo hints{}, *servinfo, *p;
     try {
-
-        memset(&hints, 0, sizeof hints);
         hints.ai_family = AF_UNSPEC;
         hints.ai_socktype = SOCK_STREAM;
 
@@ -51,7 +49,7 @@ int TCPClient::connect(const char *ip, const char *port) {
             throw LogString("failed to connect");
         }
 
-        inet_ntop(p->ai_family, get_in_addr((struct sockaddr *) p->ai_addr), s, sizeof s);
+        inet_ntop(p->ai_family, get_in_addr(p->ai_addr), s, sizeof s);
 
         freeaddrinfo(servinfo); // all done with this structure
 

@@ -12,6 +12,7 @@
 #include <iostream>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -137,6 +138,18 @@ static std::string readAll(int fd) {
     int n = ::recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
     return n > 0 ? std::string(buffer, n) : std::string();
 }
+
+// A fixed point on the synchronizer's clock, `seconds` after its epoch.
+static ChannelSynchronizer::Clock::time_point at(int seconds) {
+    return ChannelSynchronizer::Clock::time_point(std::chrono::seconds(seconds));
+}
+
+class ThrowingChannelFactory : public ChannelFactory {
+public:
+    ManagedChannel *create(const ChannelRecord &) {
+        throw std::runtime_error("no epoll for you");
+    }
+};
 
 #define RUN(test) do { test(); std::cout << "PASS " #test << std::endl; } while (0)
 
@@ -280,7 +293,7 @@ void synchronizerStartsNewChannelsAndQueuesScriptUpdates() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
 
     source.put(1, "Chat", "chat", "v1");
     assert(sync.sync());
@@ -309,17 +322,28 @@ void synchronizerHonoursInterval() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
 
     source.put(1, "Chat", "chat", "v1");
-    assert(sync.syncIfDue(1000));
+    assert(sync.syncIfDue(at(1000)));
     assert(factory.created.size() == 1);
 
     source.put(2, "Draw", "draw", "d1");
-    sync.syncIfDue(1010);  // too soon
+    sync.syncIfDue(at(1010));  // too soon
     assert(factory.created.size() == 1);
-    sync.syncIfDue(1031);
+    sync.syncIfDue(at(1031));
     assert(factory.created.size() == 2);
+}
+
+void synchronizerSkipsChannelsThatFailToCreate() {
+    FakeChannelSource source;
+    ThrowingChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+
+    source.put(1, "Chat", "chat", "v1");
+    assert(sync.sync());  // the source was read; the bad channel is skipped
+    assert(registry.size() == 0);
 }
 
 void selectorRoutesAfterHandshake() {
@@ -413,6 +437,7 @@ int main() {
     RUN(registryRoutesToKnownChannelsOnly);
     RUN(synchronizerStartsNewChannelsAndQueuesScriptUpdates);
     RUN(synchronizerHonoursInterval);
+    RUN(synchronizerSkipsChannelsThatFailToCreate);
     RUN(selectorRoutesAfterHandshake);
     RUN(selectorClosesUnroutableConnections);
     RUN(selectorThreadStopsPromptly);

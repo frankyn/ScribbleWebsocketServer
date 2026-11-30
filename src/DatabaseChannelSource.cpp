@@ -1,5 +1,6 @@
-#include <cstdlib>
+#include <stdexcept>
 #include "DatabaseChannelSource.h"
+#include "./common/Logger.h"
 
 DatabaseChannelSource::DatabaseChannelSource(Database &db) : db(db) {
 }
@@ -15,7 +16,12 @@ bool DatabaseChannelSource::loadAll(std::vector<ChannelRecord> &records) {
             continue;
         }
         ChannelRecord record;
-        record.id = atoi(row[0].c_str());
+        try {
+            record.id = std::stoi(row[0]);
+        } catch (const std::logic_error &) {
+            Log("Listener: skipping channel with invalid id '" + row[0] + "'");
+            continue;
+        }
         record.name = row[1];
         record.channel = row[2];
         record.script = row[3];

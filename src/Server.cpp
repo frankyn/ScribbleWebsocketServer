@@ -1,4 +1,3 @@
-#include <ctime>
 #include "Server.h"
 
 // Accept() returns at least this often (seconds) so beats and syncs run
@@ -59,7 +58,7 @@ void Server::Execute() {
     Log("Listener: Started");
     while (!StopRequested()) {
         //Check for updated scripts and new channels.
-        synchronizer.syncIfDue(time(NULL));
+        synchronizer.syncIfDue();
 
         //Call doBeat to tell LUA Scripts to call onBeat
         registry.beatAll();

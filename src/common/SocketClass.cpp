@@ -58,11 +58,11 @@ void SocketClass::setTimeout(int desc, int sec, int usec) {
         struct timeval timeout;
         timeout.tv_sec = sec;
         timeout.tv_usec = usec;
-        if (setsockopt(desc, SOL_SOCKET, SO_RCVTIMEO, (char *) &timeout,
+        if (setsockopt(desc, SOL_SOCKET, SO_RCVTIMEO, &timeout,
                        sizeof(timeout)) < 0)
             throw LogString("setsockopt failed");
 
-        if (setsockopt(desc, SOL_SOCKET, SO_SNDTIMEO, (char *) &timeout,
+        if (setsockopt(desc, SOL_SOCKET, SO_SNDTIMEO, &timeout,
                        sizeof(timeout)) < 0)
             throw LogString("setsockopt failed");
     } catch (LogString e) {
