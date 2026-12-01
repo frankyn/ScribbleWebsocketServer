@@ -70,6 +70,15 @@ int RFC_6455::handshake(std::string_view input, WSAttributes* response) const {
         return -1;
     }
 
+    // Only parse a complete request: a header line still arriving (for
+    // example a key cut off mid-value) would otherwise be read as final.
+    constexpr std::string_view kHeaderEnd = "\r\n\r\n";
+    const std::size_t headerEnd = input.find(kHeaderEnd);
+    if (headerEnd == std::string_view::npos) {
+        return -1;
+    }
+    input = input.substr(0, headerEnd + 2);
+
     const auto version = findHeader(input, "Sec-WebSocket-Version");
     if (!version || *version != "13") {
         return -1;

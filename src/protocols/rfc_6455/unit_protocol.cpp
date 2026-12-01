@@ -27,7 +27,7 @@ void runProtocolTests() {
         "websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "
         "dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: "
         "http://example.com\r\nSec-WebSocket-Protocol: chat, "
-        "superchat\r\nSec-WebSocket-Version: 13";
+        "superchat\r\nSec-WebSocket-Version: 13\r\n\r\n";
     const std::string exampleResponse =
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: "
         "Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n";
@@ -46,6 +46,18 @@ void runProtocolTests() {
     check(protocolTest->handshake("GET /chat HTTP/1.1\r\nSec-WebSocket-Version: 8",
                                   &attributes) == -1,
           "Wrong version must fail");
+
+    // A request split inside the last header must wait for the rest
+    const std::string splitInput =
+        "GET /chat HTTP/1.1\r\nSec-WebSocket-Version: 13\r\n"
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    const std::size_t cut = splitInput.find("Key: ") + 13;
+    check(protocolTest->handshake(splitInput.substr(0, cut), &attributes) == -1,
+          "Handshake split mid-key must wait for the full request");
+    check(protocolTest->handshake(splitInput, &attributes) == 0 &&
+              attributes.response == exampleResponse,
+          "Handshake after split must use the full key");
+    std::cout << "Split Handshake Passed...\n";
 
     const std::string exampleWSMessageSmall("\x81\x05\x48\x65\x6c\x6c\x6f", 7);
     const std::string exampleWSMessageSmallPayload = "Hello";
