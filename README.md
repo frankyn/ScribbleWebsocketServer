@@ -19,3 +19,8 @@ console:
 	exit - stop server
 ```
 
+# Examples
+
+- [`examples/chat`](examples/chat): a browser chat client with a one-click
+  self-test, for testing the server end to end.
+

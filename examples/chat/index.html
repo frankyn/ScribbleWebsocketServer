@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scribble test client</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Scribble test client</h1>
+    <p>Connects to a Scribble channel from the browser. Use the chat to try it by hand, or run the self-test.</p>
+  </header>
+
+  <main>
+    <section aria-labelledby="connection-heading">
+      <h2 id="connection-heading">Connection</h2>
+      <form id="connect-form" class="row">
+        <label>Server
+          <input id="server" type="text" value="ws://localhost:1035" spellcheck="false" required>
+        </label>
+        <label>Channel
+          <input id="channel" type="text" value="scribblechat_channel" spellcheck="false" required>
+        </label>
+        <button id="connect" type="submit">Connect</button>
+        <span id="status" class="pill" data-state="closed">Disconnected</span>
+      </form>
+    </section>
+
+    <section aria-labelledby="chat-heading">
+      <h2 id="chat-heading">Chat</h2>
+      <p class="hint">The sample channel sends each message to every other user, so open this page in a second tab to see it arrive.</p>
+      <ul id="log" class="log" aria-live="polite"></ul>
+      <form id="send-form" class="row">
+        <label class="grow">Message
+          <input id="message" type="text" autocomplete="off" disabled>
+        </label>
+        <button id="send" type="submit" disabled>Send</button>
+        <button id="send-large" type="button" disabled title="70,000 characters: uses the 64-bit length header">Send 70 KB</button>
+        <button id="send-burst" type="button" disabled>Send burst of 20</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="selftest-heading">
+      <h2 id="selftest-heading">Self-test</h2>
+      <p class="hint">Opens two extra connections to the channel above and checks how the server relays messages between them. It expects the sample channel script from <code>src/config/scribble.sql</code>.</p>
+      <div class="row">
+        <button id="run-selftest" type="button">Run self-test</button>
+        <span id="summary" class="pill" data-status="idle">Not run</span>
+      </div>
+      <ol id="results" class="results"></ol>
+    </section>
+  </main>
+
+  <script src="scribble.js"></script>
+  <script src="chat.js"></script>
+  <script src="selftest.js"></script>
+</body>
+</html>
