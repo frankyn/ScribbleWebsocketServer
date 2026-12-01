@@ -2,6 +2,8 @@
 
 #include <utility>
 
+namespace scribble {
+
 ConnectionsWaiting::~ConnectionsWaiting() { shutdown(); }
 
 bool ConnectionsWaiting::insert(std::unique_ptr<IClientSocket> socket) {
@@ -40,3 +42,5 @@ void ConnectionsWaiting::shutdown() {
     }
     cv_.notify_all();
 }
+
+}  // namespace scribble

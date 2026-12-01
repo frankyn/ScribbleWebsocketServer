@@ -4,6 +4,8 @@
 #include <random>
 #include <utility>
 
+namespace scribble {
+
 Connection::Connection(std::unique_ptr<IClientSocket> socket,
                        std::unique_ptr<WSProtocol> protocol)
     : uniqueID_(gen_random(10)),
@@ -107,3 +109,5 @@ WSOpcode Connection::packetOpcode(std::string_view input) const {
 }
 
 const std::string& Connection::getBuffer() const noexcept { return buffer_; }
+
+}  // namespace scribble

@@ -3,6 +3,8 @@
 
 #include <string_view>
 
+namespace scribble {
+
 class ILogger {
 public:
     ILogger() = default;
@@ -20,5 +22,7 @@ class NullLogger final : public ILogger {
 public:
     void print(std::string_view /*output*/) override {}
 };
+
+}  // namespace scribble
 
 #endif

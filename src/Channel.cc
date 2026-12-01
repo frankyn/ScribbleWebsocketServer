@@ -6,6 +6,8 @@
 #include <utility>
 #include <vector>
 
+namespace scribble {
+
 namespace {
 
 constexpr std::size_t kMaxReceiveBufferBytes = std::size_t{16} * 1024U * 1024U;
@@ -398,3 +400,5 @@ void Channel::closeAllConnections() {
     }
     connectedCount_.store(0, std::memory_order_relaxed);
 }
+
+}  // namespace scribble

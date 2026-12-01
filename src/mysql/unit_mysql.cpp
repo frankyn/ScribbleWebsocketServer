@@ -9,6 +9,8 @@
 #include "../common/ILogger.h"
 #include "MySQL.h"
 
+using namespace scribble;
+
 namespace {
 
 void check(bool condition, std::string_view message) {

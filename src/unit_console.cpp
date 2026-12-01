@@ -7,6 +7,8 @@
 
 #include "./Console.h"
 
+using namespace scribble;
+
 namespace {
 
 void check(bool condition, std::string_view message) {

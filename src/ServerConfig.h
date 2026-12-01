@@ -11,6 +11,8 @@
 
 #include "scriptloader/IScriptLoader.h"
 
+namespace scribble {
+
 struct ServerConfig {
     int connectionQueue = 10;
     std::size_t channelSelectors = 5;
@@ -81,5 +83,7 @@ public:
 private:
     IScriptLoader& scriptLoader_;
 };
+
+}  // namespace scribble
 
 #endif

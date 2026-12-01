@@ -4,6 +4,8 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+namespace scribble {
+
 SocketClass::SocketClass(ILogger& logger) : logger_(logger) {}
 
 SocketClass::SocketClass(int desc, ILogger& logger)
@@ -93,3 +95,5 @@ std::string SocketClass::getSocket_str() const {
 }
 
 bool SocketClass::isOpen() const noexcept { return socketDesc >= 0; }
+
+}  // namespace scribble

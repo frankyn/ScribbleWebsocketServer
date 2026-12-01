@@ -8,6 +8,8 @@
 
 #include "../WSProtocol.h"
 
+namespace scribble {
+
 /*
     RFC_6455 - based on https://datatracker.ietf.org/doc/html/rfc6455
 */
@@ -61,5 +63,7 @@ public:
 private:
     std::size_t maxMessageSize_;
 };
+
+}  // namespace scribble
 
 #endif

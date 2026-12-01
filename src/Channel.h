@@ -18,6 +18,8 @@
 #include "./scriptloader/IScriptLoader.h"
 #include "Connection.h"
 
+namespace scribble {
+
 /*
 Channel:
     Holds many connections
@@ -100,5 +102,7 @@ private:
     std::atomic<std::size_t> connectedCount_{0};
     std::thread worker_;
 };
+
+}  // namespace scribble
 
 #endif

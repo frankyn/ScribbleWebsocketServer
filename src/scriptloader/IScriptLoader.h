@@ -6,6 +6,8 @@
 #include <string_view>
 #include <vector>
 
+namespace scribble {
+
 using SLArg = std::vector<std::string>;
 
 class IScriptHost {
@@ -59,5 +61,7 @@ public:
 
     [[nodiscard]] virtual std::unique_ptr<IScriptLoader> create() = 0;
 };
+
+}  // namespace scribble
 
 #endif

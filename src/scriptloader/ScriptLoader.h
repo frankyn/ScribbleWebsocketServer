@@ -14,6 +14,8 @@ extern "C" {
 #include "../common/ILogger.h"
 #include "IScriptLoader.h"
 
+namespace scribble {
+
 class Lua_State {
 public:
     Lua_State() : m_state(luaL_newstate()) {}
@@ -85,5 +87,7 @@ private:
     ILogger& logger_;
     std::string preloadLib_;
 };
+
+}  // namespace scribble
 
 #endif

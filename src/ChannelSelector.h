@@ -11,6 +11,8 @@
 #include "ChannelRegistry.h"
 #include "ConnectionsWaiting.h"
 
+namespace scribble {
+
 /*
     Reads protocol handshakes and routes each client into the matching Channel
 */
@@ -44,5 +46,7 @@ private:
     std::atomic<bool> status_{false};
     std::thread worker_;
 };
+
+}  // namespace scribble
 
 #endif

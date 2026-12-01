@@ -10,6 +10,8 @@
 
 #include "SocketClass.h"
 
+namespace scribble {
+
 class IClientSocket {
 public:
     IClientSocket() = default;
@@ -55,5 +57,7 @@ public:
 private:
     bool connected_ = false;
 };
+
+}  // namespace scribble
 
 #endif

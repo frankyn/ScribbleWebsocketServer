@@ -7,6 +7,8 @@
 #include <cerrno>
 #include <cstdint>
 
+namespace scribble {
+
 EpollPoller::EpollPoller(ILogger& logger, std::size_t maxEvents)
     : logger_(logger),
       epollFd_(::epoll_create1(EPOLL_CLOEXEC)),
@@ -119,3 +121,5 @@ EpollPollerFactory::EpollPollerFactory(ILogger& logger) : logger_(logger) {}
 std::unique_ptr<IEventPoller> EpollPollerFactory::create() {
     return std::make_unique<EpollPoller>(logger_);
 }
+
+}  // namespace scribble

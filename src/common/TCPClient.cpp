@@ -7,6 +7,8 @@
 #include <memory>
 #include <string>
 
+namespace scribble {
+
 namespace {
 
 struct AddrInfoDeleter {
@@ -114,3 +116,5 @@ int TCPClient::getFd() const noexcept { return getSocket(); }
 std::string TCPClient::getFdString() const { return getSocket_str(); }
 
 bool TCPClient::isConnected() const noexcept { return connected_ && isOpen(); }
+
+}  // namespace scribble

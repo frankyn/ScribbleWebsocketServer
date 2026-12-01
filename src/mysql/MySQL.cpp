@@ -6,6 +6,8 @@
 #include <memory>
 #include <span>
 
+namespace scribble {
+
 namespace {
 
 struct MysqlResultDeleter {
@@ -178,3 +180,5 @@ MySQLChannelRepository::fetchChannels() {
 
     return records;
 }
+
+}  // namespace scribble

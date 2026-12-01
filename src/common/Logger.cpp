@@ -4,6 +4,8 @@
 #include <system_error>
 #include <utility>
 
+namespace scribble {
+
 Logger::Logger(std::filesystem::path logFilePath)
     : logFilePath_(std::move(logFilePath)) {}
 
@@ -23,3 +25,5 @@ void Logger::print(std::string_view output) {
 
     file << output << '\n';
 }
+
+}  // namespace scribble

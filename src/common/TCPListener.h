@@ -8,6 +8,8 @@
 #include "SocketClass.h"
 #include "TCPClient.h"
 
+namespace scribble {
+
 class ITcpListener {
 public:
     ITcpListener() = default;
@@ -53,5 +55,7 @@ private:
     bool isBinded_ = false;
     bool isListening_ = false;
 };
+
+}  // namespace scribble
 
 #endif

@@ -12,6 +12,8 @@
 #include "./common/TCPClient.h"
 #include "./protocols/WSProtocol.h"
 
+namespace scribble {
+
 class Connection {
 public:
     Connection(std::unique_ptr<IClientSocket> socket,
@@ -54,5 +56,7 @@ private:
     std::unique_ptr<IClientSocket> socket_;
     std::unique_ptr<WSProtocol> protocol_;
 };
+
+}  // namespace scribble
 
 #endif

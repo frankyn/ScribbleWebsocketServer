@@ -9,6 +9,8 @@
 
 #include "ILogger.h"
 
+namespace scribble {
+
 class SocketClass {
 public:
     explicit SocketClass(ILogger& logger);
@@ -44,5 +46,7 @@ private:
 
     ILogger& logger_;
 };
+
+}  // namespace scribble
 
 #endif

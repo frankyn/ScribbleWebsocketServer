@@ -9,6 +9,8 @@
 
 #include "./common/TCPClient.h"
 
+namespace scribble {
+
 class ConnectionsWaiting {
 public:
     ConnectionsWaiting() = default;
@@ -29,5 +31,7 @@ private:
     std::deque<std::unique_ptr<IClientSocket>> connectionsWaiting_;
     bool stopped_ = false;
 };
+
+}  // namespace scribble
 
 #endif

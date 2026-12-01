@@ -32,6 +32,8 @@
 #include "./protocols/rfc_6455/RFC_6455.h"
 #include "./scriptloader/ScriptLoader.h"
 
+using namespace scribble;
+
 namespace {
 
 void check(bool condition, std::string_view message) {

@@ -4,6 +4,8 @@
 #include <ostream>
 #include <utility>
 
+namespace scribble {
+
 Console::Console(std::istream& in, std::ostream& out) : in_(in), out_(out) {}
 
 void Console::addCommand(std::string name, std::string description,
@@ -48,3 +50,5 @@ void Console::printHelp() {
     }
     out_ << "quit - exit program\n\n";
 }
+
+}  // namespace scribble

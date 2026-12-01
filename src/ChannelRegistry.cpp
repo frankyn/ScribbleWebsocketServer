@@ -3,6 +3,8 @@
 #include <mutex>
 #include <utility>
 
+namespace scribble {
+
 ChannelRegistry::ChannelRegistry(IScriptLoaderFactory& scriptFactory,
                                  IEventPollerFactory& pollerFactory,
                                  ILogger& logger,
@@ -88,3 +90,5 @@ void ChannelRegistry::stopAll() {
         channel->stop();
     }
 }
+
+}  // namespace scribble

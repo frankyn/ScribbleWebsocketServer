@@ -14,6 +14,8 @@
 
 struct MYSQL;
 
+namespace scribble {
+
 class MySQL final : public IDatabase {
 public:
     explicit MySQL(ILogger& logger);
@@ -56,5 +58,7 @@ private:
     IDatabase& db_;
     ILogger& logger_;
 };
+
+}  // namespace scribble
 
 #endif

@@ -11,6 +11,8 @@
 #include "./protocols/rfc_6455/RFC_6455.h"
 #include "./scriptloader/ScriptLoader.h"
 
+using namespace scribble;
+
 int main() {
     Logger logger("logs/logger.txt");
 

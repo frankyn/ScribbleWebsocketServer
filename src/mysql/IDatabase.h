@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+namespace scribble {
+
 struct ChannelRecord {
     int id = 0;
     std::string name;
@@ -48,5 +50,7 @@ public:
     [[nodiscard]] virtual std::optional<std::vector<ChannelRecord>>
     fetchChannels() = 0;
 };
+
+}  // namespace scribble
 
 #endif

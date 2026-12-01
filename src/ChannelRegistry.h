@@ -16,6 +16,8 @@
 #include "Channel.h"
 #include "Connection.h"
 
+namespace scribble {
+
 class IChannelRegistry {
 public:
     IChannelRegistry() = default;
@@ -67,5 +69,7 @@ private:
     mutable std::shared_mutex mutex_;
     std::map<std::string, std::unique_ptr<Channel>> channels_;
 };
+
+}  // namespace scribble
 
 #endif

@@ -9,6 +9,8 @@
 #include <cerrno>
 #include <cstdint>
 
+namespace scribble {
+
 TCPListener::TCPListener(ILogger& logger)
     : SocketClass(logger),
       wakeFd_(::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)) {
@@ -147,3 +149,5 @@ void TCPListener::closeListener() {
     isListening_ = false;
     isBinded_ = false;
 }
+
+}  // namespace scribble

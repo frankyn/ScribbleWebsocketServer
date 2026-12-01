@@ -8,6 +8,8 @@
 
 #include "ILogger.h"
 
+namespace scribble {
+
 struct PollEvent {
     void* ptr = nullptr;
     bool readable = false;
@@ -77,5 +79,7 @@ public:
 private:
     ILogger& logger_;
 };
+
+}  // namespace scribble
 
 #endif

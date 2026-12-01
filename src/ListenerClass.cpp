@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+namespace scribble {
+
 ListenerClass::ListenerClass(ServerConfig config, ITcpListener& listenerSocket,
                              IChannelRepository& channelRepository,
                              IChannelRegistry& channels,
@@ -135,3 +137,5 @@ std::string ListenerClass::availableChannels() const {
 std::size_t ListenerClass::usersConnected() const {
     return channels_.usersConnected();
 }
+
+}  // namespace scribble

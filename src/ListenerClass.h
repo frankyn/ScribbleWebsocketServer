@@ -19,6 +19,8 @@
 #include "ConnectionsWaiting.h"
 #include "ServerConfig.h"
 
+namespace scribble {
+
 class ListenerClass {
 public:
     ListenerClass(ServerConfig config, ITcpListener& listenerSocket,
@@ -62,5 +64,7 @@ private:
     std::chrono::steady_clock::time_point lastUpdateCheck_;
     std::chrono::steady_clock::time_point lastBeat_;
 };
+
+}  // namespace scribble
 
 #endif

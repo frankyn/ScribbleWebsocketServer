@@ -8,6 +8,8 @@
 
 #include "ILogger.h"
 
+namespace scribble {
+
 using LogString = std::string;
 
 class Logger final : public ILogger {
@@ -26,5 +28,7 @@ private:
     std::filesystem::path logFilePath_;
     std::mutex mutex_;
 };
+
+}  // namespace scribble
 
 #endif

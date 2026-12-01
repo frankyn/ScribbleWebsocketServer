@@ -9,6 +9,8 @@
 
 #include "Connection.h"
 
+namespace scribble {
+
 namespace {
 
 constexpr std::size_t kMaxHandshakeRequestBytes = 8192;
@@ -131,3 +133,5 @@ void ChannelSelector::handleSocket(std::unique_ptr<IClientSocket> socket) {
         logger_.print("Channel Selector: Channel Not found");
     }
 }
+
+}  // namespace scribble

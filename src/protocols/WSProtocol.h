@@ -7,6 +7,8 @@
 #include <string>
 #include <string_view>
 
+namespace scribble {
+
 enum class WSOpcode : std::uint8_t {
     Continuation = 0x0,
     Text = 0x1,
@@ -75,5 +77,7 @@ public:
 
     [[nodiscard]] virtual std::unique_ptr<WSProtocol> create() const = 0;
 };
+
+}  // namespace scribble
 
 #endif

@@ -10,6 +10,8 @@
 #include "base64/base64.h"
 #include "sha1/sha1.h"
 
+namespace scribble {
+
 namespace {
 
 constexpr std::string_view kWebSocketGuid =
@@ -330,3 +332,5 @@ RFC_6455Factory::RFC_6455Factory(std::size_t maxMessageSize)
 std::unique_ptr<WSProtocol> RFC_6455Factory::create() const {
     return std::make_unique<RFC_6455>(maxMessageSize_);
 }
+
+}  // namespace scribble

@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <utility>
 
+namespace scribble {
+
 namespace {
 
 std::string_view readLuaArg(lua_State* state, int index) {
@@ -264,3 +266,5 @@ std::unique_ptr<IScriptLoader> ScriptLoaderFactory::create() {
     }
     return loader;
 }
+
+}  // namespace scribble

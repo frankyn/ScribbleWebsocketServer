@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+namespace scribble {
+
 /*
     Reads operator commands and runs the matching handler. New commands are
     registered with addCommand(); `help` and `quit` are built in. Streams are
@@ -45,5 +47,7 @@ private:
     std::ostream& out_;
     std::vector<Command> commands_;
 };
+
+}  // namespace scribble
 
 #endif

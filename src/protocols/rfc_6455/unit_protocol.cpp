@@ -9,6 +9,8 @@
 #include "../WSProtocol.h"
 #include "RFC_6455.h"
 
+using namespace scribble;
+
 namespace {
 
 void check(bool condition, std::string_view message) {

@@ -7,6 +7,8 @@
 #include "../common/ILogger.h"
 #include "ScriptLoader.h"
 
+using namespace scribble;
+
 namespace {
 
 int testCallback(lua_State* state) {
