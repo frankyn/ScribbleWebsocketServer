@@ -38,6 +38,7 @@ add_library(scribble_lib STATIC
     src/Channel.cc
     src/ChannelRegistry.cpp
     src/ChannelSelector.cpp
+    src/Console.cpp
     src/ListenerClass.cpp
 )
 
@@ -68,6 +69,11 @@ target_link_libraries(unit_server PRIVATE scribble_lib)
 target_compile_options(unit_server PRIVATE ${SCRIBBLE_WARNINGS})
 add_test(NAME unit_server COMMAND unit_server
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+add_executable(unit_console src/unit_console.cpp)
+target_link_libraries(unit_console PRIVATE scribble_lib)
+target_compile_options(unit_console PRIVATE ${SCRIBBLE_WARNINGS})
+add_test(NAME unit_console COMMAND unit_console)
 
 add_executable(unit_mysql src/mysql/unit_mysql.cpp)
 target_link_libraries(unit_mysql PRIVATE scribble_lib)

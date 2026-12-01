@@ -15,6 +15,7 @@ CPP_SOURCES := \
 	ConnectionsWaiting.cpp \
 	ChannelRegistry.cpp \
 	ChannelSelector.cpp \
+	Console.cpp \
 	ListenerClass.cpp \
 	common/SocketClass.cpp \
 	common/TCPClient.cpp \

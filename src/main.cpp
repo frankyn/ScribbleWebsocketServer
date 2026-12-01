@@ -1,6 +1,7 @@
 #include <iostream>
 #include <string>
 
+#include "./Console.h"
 #include "./ListenerClass.h"
 #include "./ServerConfig.h"
 #include "./common/EpollPoller.h"
@@ -9,41 +10,6 @@
 #include "./mysql/MySQL.h"
 #include "./protocols/rfc_6455/RFC_6455.h"
 #include "./scriptloader/ScriptLoader.h"
-
-namespace {
-
-void runConsole(ListenerClass& listener, std::istream& in, std::ostream& out) {
-    std::string consoleInput;
-
-    while (true) {
-        out << "Console: ";
-        if (!(in >> consoleInput) || consoleInput == "quit") {
-            break;
-        }
-
-        if (consoleInput == "connected") {
-            out << "Connected: " << listener.usersConnected() << '\n';
-        } else if (consoleInput == "channels") {
-            out << "Available Channels:\n"
-                << listener.availableChannels() << '\n';
-        } else if (consoleInput == "help") {
-            out << "Commands:\n"
-                << "help - list of commands\n"
-                << "connected - connected user count\n"
-                << "channels - list of channels\n"
-                << "quit - exit program\n\n";
-        } else {
-            out << '\'' << consoleInput
-                << "' not a valid command. For list of commands type in "
-                   "'help'\n";
-        }
-    }
-
-    out << "Scribble is shutting down.\n";
-    listener.setStatus(0);
-}
-
-}  // namespace
 
 int main() {
     Logger logger("logs/logger.txt");
@@ -81,6 +47,20 @@ int main() {
         return 1;
     }
 
-    runConsole(listener, std::cin, std::cout);
+    Console console(std::cin, std::cout);
+    console.addCommand("connected", "connected user count",
+                       [&listener](std::ostream& out) {
+                           out << "Connected: " << listener.usersConnected()
+                               << '\n';
+                       });
+    console.addCommand("channels", "list of channels",
+                       [&listener](std::ostream& out) {
+                           out << "Available Channels:\n"
+                               << listener.availableChannels() << '\n';
+                       });
+    console.run();
+
+    std::cout << "Scribble is shutting down.\n";
+    listener.setStatus(0);
     return 0;
 }
