@@ -92,34 +92,51 @@ std::unique_ptr<TCPClient> connectLoopback(std::uint16_t port,
     return client;
 }
 
-std::string readUntil(TCPClient& client, std::string_view marker) {
-    std::string data;
-    std::array<char, 1024> buf{};
-    while (data.find(marker) == std::string::npos) {
-        const ssize_t n = client.recv(buf);
-        if (n <= 0) {
-            break;
-        }
-        data.append(buf.data(), static_cast<std::size_t>(n));
-    }
-    return data;
-}
+// Reads from a client while keeping bytes that arrive past what the caller
+// asked for: the server may send the 101 response and the first frame (or
+// two frames) in one segment, and a reader that drops them would hang.
+class BufferedReader {
+public:
+    explicit BufferedReader(TCPClient& client) : client_(&client) {}
 
-std::string readDecodedWs(TCPClient& client, const RFC_6455& proto) {
-    std::string data;
-    std::array<char, 1024> buf{};
-    for (int i = 0; i < 20; ++i) {
-        const ssize_t n = client.recv(buf);
-        if (n <= 0) {
-            break;
+    std::string readUntil(std::string_view marker) {
+        std::size_t pos = 0;
+        while ((pos = pending_.find(marker)) == std::string::npos) {
+            if (!fill()) {
+                return std::exchange(pending_, {});
+            }
         }
-        data.append(buf.data(), static_cast<std::size_t>(n));
-        if (proto.packetComplete(data)) {
-            return proto.decode(data);
-        }
+        std::string head = pending_.substr(0, pos + marker.size());
+        pending_.erase(0, pos + marker.size());
+        return head;
     }
-    return {};
-}
+
+    std::string readDecodedWs(const RFC_6455& proto) {
+        while (!proto.packetComplete(pending_)) {
+            if (!fill()) {
+                return {};
+            }
+        }
+        const std::size_t length = proto.packetRealLength(pending_);
+        const std::string frame = pending_.substr(0, length);
+        pending_.erase(0, length);
+        return proto.decode(frame);
+    }
+
+private:
+    bool fill() {
+        std::array<char, 1024> buf{};
+        const ssize_t n = client_->recv(buf);
+        if (n <= 0) {
+            return false;
+        }
+        pending_.append(buf.data(), static_cast<std::size_t>(n));
+        return true;
+    }
+
+    TCPClient* client_;
+    std::string pending_;
+};
 
 void testConnectionsWaitingShutdown() {
     ConnectionsWaiting queue;
@@ -193,20 +210,22 @@ void testListenerEndToEnd() {
 
     auto c1 = connectLoopback(port, logger);
     auto c2 = connectLoopback(port, logger);
+    BufferedReader c1r(*c1);
+    BufferedReader c2r(*c2);
     check(c1->send(validHandshake), "c1 handshake send failed");
     check(c2->send(validHandshake), "c2 handshake send failed");
 
-    const std::string r1 = readUntil(*c1, "\r\n\r\n");
-    const std::string r2 = readUntil(*c2, "\r\n\r\n");
+    const std::string r1 = c1r.readUntil("\r\n\r\n");
+    const std::string r2 = c2r.readUntil("\r\n\r\n");
     check(r1.find("101 Switching Protocols") != std::string::npos &&
               r1.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos,
           "c1 101 response invalid");
     check(r2.find("101 Switching Protocols") != std::string::npos,
           "c2 101 response invalid");
 
-    check(readDecodedWs(*c1, proto).starts_with("welcome:"),
+    check(c1r.readDecodedWs(proto).starts_with("welcome:"),
           "c1 welcome message missing");
-    check(readDecodedWs(*c2, proto).starts_with("welcome:"),
+    check(c2r.readDecodedWs(proto).starts_with("welcome:"),
           "c2 welcome message missing");
     check(waitUntil([&]() { return listener.usersConnected() == 2; }),
           "expected 2 users connected");
@@ -215,24 +234,25 @@ void testListenerEndToEnd() {
     const std::string maskedHello(
         "\x81\x85\x37\xfa\x21\x3d\x7f\x9f\x4d\x51\x58", 11);
     check(c1->send(maskedHello), "c1 send Hello failed");
-    check(readDecodedWs(*c2, proto) == "Hello", "c2 did not receive Hello");
+    check(c2r.readDecodedWs(proto) == "Hello", "c2 did not receive Hello");
 
     // Self-disconnect inside onMessage must not crash or invalidate iterators
     const std::string kickFrame = proto.encode("kickme");
     check(c1->send(kickFrame), "c1 send kickme failed");
-    check(readDecodedWs(*c2, proto) == "User disconnected",
+    check(c2r.readDecodedWs(proto) == "User disconnected",
           "c2 did not receive disconnect notification");
     check(waitUntil([&]() { return listener.usersConnected() == 1; }),
           "expected 1 user connected after disconnectUser");
 
     // Unknown channel returns 404
     auto cBad = connectLoopback(port, logger);
+    BufferedReader cBadr(*cBad);
     const std::string badHandshake =
         "GET /does_not_exist HTTP/1.1\r\n"
         "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
         "Sec-WebSocket-Version: 13\r\n\r\n";
     check(cBad->send(badHandshake), "cBad send failed");
-    const std::string badResp = readUntil(*cBad, "\r\n\r\n");
+    const std::string badResp = cBadr.readUntil("\r\n\r\n");
     check(badResp.find("404 Not Found") != std::string::npos,
           "expected 404 for unknown channel");
 
