@@ -27,6 +27,16 @@ Static analysis with `clang-tidy`:
 clang-tidy -p build src/*.cpp src/*.cc src/common/*.cpp src/mysql/*.cpp src/protocols/rfc_6455/*.cpp src/protocols/rfc_6455/base64/*.cpp src/protocols/rfc_6455/sha1/*.cpp src/scriptloader/*.cc
 ```
 
+End-to-end WebSocket checks against a running server (Python 3 standard
+library only). Load the sample channel first, then start the server:
+```bash
+mysql <database> < src/config/scribble.sql
+python3 tests/e2e.py 1035 scribblechat_channel
+```
+It covers the handshake (including one split mid-header), 16/64-bit lengths,
+bursts, fragments, ping/pong, close, 404 for unknown channels, silent clients
+and peers that reset. Run it before opening a PR that touches the server.
+
 # Usage
 
 ```bash
