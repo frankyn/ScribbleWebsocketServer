@@ -63,7 +63,6 @@ void ChannelSelector::handle(int desc) {
     connection->setReceiveTimeout(handshakeTimeout);
     std::string request = readHandshake(*connection);
     connection->setReceiveTimeout(std::chrono::milliseconds(0));
-
     Log("Channel Selector: handshake checking");
     if (!request.empty()) {
         Log("Channel Selector: handshake received");

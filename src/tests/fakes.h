@@ -7,6 +7,7 @@
 #define FAKES_HEADER
 
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "../ChannelInterfaces.h"
 #include "../common/Logger.h"
 #include "../common/ThreadClass.h"
+#include "../scriptloader/ScriptEngine.h"
 
 class MemoryLogSink : public LogSink {
 public:
@@ -102,6 +104,24 @@ private:
     void Setup() { ++setups; }
 
     void Execute();
+};
+
+// Records the events a Channel sends to its script. Called from the
+// channel thread and read from the test thread, so it locks.
+class RecordingScript : public ScriptEngine {
+public:
+    int loadText(std::string) { return 0; }
+
+    void call(std::string function) { call(function, SLArg()); }
+
+    void call(std::string function, SLArg args);
+
+    // Payloads of the onMessage calls, in order.
+    std::vector<std::string> messages();
+
+private:
+    std::mutex lock;
+    std::vector<std::string> calls;
 };
 
 #endif

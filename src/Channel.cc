@@ -103,7 +103,6 @@ void Channel::readFrom(Connection *conn) {
                   conn->getID()) != pendingRemovals.end()) {
         return;
     }
-
     // Sockets are registered edge-triggered: epoll reports new data once,
     // so read until the socket would block or everything after this event
     // would wait for the client's next send.
@@ -127,7 +126,6 @@ void Channel::readFrom(Connection *conn) {
         pendingRemovals.push_back(conn->getID());
         return;
     }
-
     dispatchMessages(conn);
 }
 
