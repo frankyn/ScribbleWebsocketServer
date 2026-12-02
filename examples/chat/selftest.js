@@ -55,7 +55,7 @@
         throw new Error(`got ${got.length} messages: ${got.map((m) => m.slice(prefix.length)).join(",")}`);
       }
     }],
-    ["onBeat runs on each heartbeat (a new connection triggers one)", async (ctx) => {
+    ["onBeat runs on each heartbeat (one per second by default)", async (ctx) => {
       const beats = async () => {
         const from = ctx.a.received.length;
         ctx.a.send("/beats");
@@ -63,11 +63,7 @@
         return Number(reply.split(" ")[1]);
       };
       const before = await beats();
-      // Stays open until the end so its "User disconnected" can't reach
-      // B before the next check.
-      ctx.extra = new Client(ctx.url);
-      await ctx.extra.open();
-      await sleep(300);
+      await sleep(1500);
       const after = await beats();
       if (!(after > before)) throw new Error(`beat count went from ${before} to ${after}`);
       if (ctx.b.received.includes("/beats")) throw new Error("\"/beats\" was broadcast to B");
