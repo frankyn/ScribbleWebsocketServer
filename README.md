@@ -47,6 +47,21 @@ console:
 	quit - exit program
 ```
 
+# End-to-end tests
+
+`tests/e2e.py` checks a running server over real sockets, using only the
+Python 3 standard library. Start the server with the sample channel loaded,
+then:
+
+```
+$ python3 tests/e2e.py 1035 scribblechat_channel
+```
+
+It covers the handshake (including one split mid-header), 16/64-bit lengths,
+bursts, fragments, ping/pong, close, 404 for unknown channels, silent clients
+and peers that reset, and exits non-zero if any check fails. Run it before
+opening a PR that touches the server.
+
 # Design
 
 All project code is in `namespace scribble` (vendored `sha1`/`base64` and
