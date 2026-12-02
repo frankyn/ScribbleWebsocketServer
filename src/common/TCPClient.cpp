@@ -71,7 +71,7 @@ int TCPClient::send(const void *buffer, size_t len) {
         if (n <= 0) {
             return -1;
         }
-        sent += n;
+        sent += static_cast<size_t>(n);
     }
     return static_cast<int>(sent);  // callers send single frames, far below INT_MAX
 }

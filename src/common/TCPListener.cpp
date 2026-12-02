@@ -1,3 +1,5 @@
+#include <cstdint>
+#include <string>
 #include "TCPListener.h"
 
 namespace scribble {
@@ -19,6 +21,10 @@ void TCPListener::resetPort(int desc) {
 }
 
 bool TCPListener::bind(int port) {
+    if (port < 1 || port > 65535) {
+        Log("Socket: port out of range: " + std::to_string(port));
+        return false;
+    }
     portNumber = port;
     if (!isBinded) {
         try {
@@ -27,7 +33,7 @@ bool TCPListener::bind(int port) {
 
             info = sockaddr_in{};
             info.sin_family = AF_INET;
-            info.sin_port = htons(portNumber);
+            info.sin_port = htons(static_cast<std::uint16_t>(portNumber));
             info.sin_addr.s_addr = htonl(INADDR_ANY);
             if (::bind(socketDesc, reinterpret_cast<sockaddr *>(&info), sizeof(info)) == -1) {
                 throw LogString("Unable to bind port");

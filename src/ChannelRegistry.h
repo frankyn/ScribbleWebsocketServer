@@ -2,6 +2,7 @@
 #define CHANNEL_REGISTRY_HEADER
 
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include "ChannelInterfaces.h"
@@ -20,20 +21,21 @@ public:
     ChannelRegistry(const ChannelRegistry &) = delete;
     ChannelRegistry &operator=(const ChannelRegistry &) = delete;
 
-    // Stops and deletes every channel.
+    // Stops every channel; the map then destroys them.
     ~ChannelRegistry() override;
 
-    // Takes ownership. Returns false (and deletes `channel`) if the key is
+    // Takes ownership. Returns false (and destroys `channel`) if the key is
     // already registered.
-    bool add(const std::string &key, ManagedChannel *channel);
+    bool add(const std::string &key, std::unique_ptr<ManagedChannel> channel);
 
-    // Returns NULL if there is no channel with this key. Channels are not
-    // removed while the registry lives, so the pointer stays valid.
+    // Returns nullptr if there is no channel with this key. The registry
+    // keeps ownership; channels are not removed while it lives, so the
+    // pointer stays valid.
     ManagedChannel *find(const std::string &key);
 
     // ChannelDirectory
     bool exists(const std::string &channel) override;
-    bool route(const std::string &channel, Connection *connection) override;
+    bool route(const std::string &channel, std::unique_ptr<Connection> &connection) override;
 
     void beatAll();
     void stopAll();
@@ -45,7 +47,7 @@ public:
     size_t size();
 
 private:
-    using ChannelMap = std::map<std::string, ManagedChannel *>;
+    using ChannelMap = std::map<std::string, std::unique_ptr<ManagedChannel>>;
     std::mutex lock;
     ChannelMap channels;
 };

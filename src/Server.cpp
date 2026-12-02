@@ -8,10 +8,10 @@ namespace scribble {
 // even when no client connects.
 static const int ACCEPT_TIMEOUT_SECONDS = 25;
 
-Server::Server(ServerConfig config, ChannelRegistry &registry,
-               ChannelSynchronizer &synchronizer, WSProtocolFactory &protocols)
-        : config(std::move(config)), registry(registry), synchronizer(synchronizer),
-          protocols(protocols) {
+Server::Server(ServerConfig serverConfig, ChannelRegistry &channelRegistry,
+               ChannelSynchronizer &channelSynchronizer, WSProtocolFactory &protocolFactory)
+        : config(std::move(serverConfig)), registry(channelRegistry),
+          synchronizer(channelSynchronizer), protocols(protocolFactory) {
 }
 
 Server::~Server() {
@@ -24,9 +24,9 @@ bool Server::start() {
     }
 
     for (int i = 0; i < config.channelSelectors; ++i) {
-        ChannelSelector *selector = new ChannelSelector(queue, protocols, registry);
+        auto selector = std::make_unique<ChannelSelector>(queue, protocols, registry);
         selector->Start();
-        selectors.push_back(selector);
+        selectors.push_back(std::move(selector));
     }
 
     if (!listenerSocket.bind(config.port) || !listenerSocket.listen(config.connectionQueue)) {
@@ -47,10 +47,7 @@ void Server::stop() {
     }
     Wait();
 
-    for (auto & selector : selectors) {
-        delete selector;  // stops and joins
-    }
-    selectors.clear();
+    selectors.clear();  // each destructor stops and joins its thread
 
     registry.stopAll();
 }

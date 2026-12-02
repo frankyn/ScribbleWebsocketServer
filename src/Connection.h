@@ -1,4 +1,5 @@
 #include <string>
+#include <memory>
 #include "./common/TCPClient.h"
 #include "./protocols/WSProtocol.h"
 
@@ -17,26 +18,25 @@ struct IncomingMessage {
     Connection:
         One client socket plus the protocol that frames its messages.
         Incoming bytes are buffered here until a full message is available.
-        Takes ownership of the protocol object.
 */
 class Connection {
 public:
-    Connection(int, WSProtocol *);
+    Connection(int desc, std::unique_ptr<WSProtocol> protocol);
     ~Connection();
     Connection(const Connection &) = delete;
     Connection &operator=(const Connection &) = delete;
     int getSocket();
     std::string getSocket_str();
     std::string getID();
-    int recv(void *buffer, size_t len);
+    int recv(void *data, size_t len);
 
     // Like recv() but returns -1 with errno EAGAIN instead of blocking.
-    int recvNonBlocking(void *buffer, size_t len);
+    int recvNonBlocking(void *data, size_t len);
 
     // Blocking recv() gives up after `timeout` (0 = never).
     bool setReceiveTimeout(std::chrono::milliseconds timeout);
 
-    int send(const void *buffer, size_t len);
+    int send(const void *data, size_t len);
 
     // Encode a message with this connection's protocol and send it.
     int sendMessage(const std::string &message, WSOpcode opcode = WSOpcode::Text);
@@ -61,7 +61,7 @@ private:
     std::string uniqueID;
     std::string buffer;
     TCPClient socket;
-    WSProtocol *protocol;
+    std::unique_ptr<WSProtocol> protocol;
 };
 
 }  // namespace scribble

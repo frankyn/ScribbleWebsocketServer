@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <system_error>
+#include <utility>
 #include <unistd.h>
 #include "Channel.h"
 
@@ -15,20 +16,19 @@ namespace {
     }
 }
 
-Channel::Channel(const ChannelRecord &record, ScriptEngine *script,
-                 unsigned maxConnections)
+Channel::Channel(const ChannelRecord &record, std::unique_ptr<ScriptEngine> script,
+                 unsigned connectionLimit)
         : channelID(record.id),
           name(record.name),
           channelDBKey(record.channel),
           scriptFile(record.script),
-          maxConnections(maxConnections),
+          maxConnections(connectionLimit),
           eventsList(10),
-          logicModule(script) {
+          logicModule(std::move(script)) {
     // Created here rather than on the channel thread so connections can be
     // added as soon as the channel exists.
     eventFD = epoll_create1(0);
     if (eventFD == -1) {
-        delete logicModule;
         throw std::system_error(errno, std::generic_category(), "epoll_create1");
     }
 }
@@ -38,15 +38,11 @@ Channel::~Channel() {
     RequestStop();
     Wait();
 
-    std::map<std::string, Connection *>::iterator it;
-    for (it = connections.begin(); it != connections.end(); ++it) {
-        it->second->close();
-        delete it->second;
+    for (auto &entry : connections) {
+        entry.second->close();
     }
     connections.clear();
-
     ::close(eventFD);
-    delete logicModule;
 }
 
 void Channel::start() {
@@ -98,7 +94,7 @@ void Channel::Execute() {
         // Removals requested from onBeat/onConnect are also applied here
         // when no file descriptor became ready.
         StateGuard guard(stateLock);
-        for (int ce = 0; ce < eventsOccuring; ++ce) {
+        for (size_t ce = 0; ce < static_cast<size_t>(eventsOccuring); ++ce) {
             readFrom(static_cast<Connection *>(eventsList[ce].data.ptr));
         }
         processPendingRemovals();
@@ -120,7 +116,7 @@ void Channel::readFrom(Connection *conn) {
         int buffer_len = conn->recvNonBlocking(buffer, sizeof(buffer));
         if (buffer_len > 0) {
             // Add incoming data for Connection to its own personal buffer.
-            conn->appendIncoming(std::string(buffer, buffer_len));
+            conn->appendIncoming(std::string(buffer, static_cast<size_t>(buffer_len)));
             if (conn->bufferedBytes() > maxBufferedBytes) {
                 // Deliver complete messages first: only a message still
                 // arriving counts towards the limit.
@@ -205,13 +201,11 @@ void Channel::doBeat() {
 
 int Channel::broadcast(const std::string &fromID, const std::string &message) {
     StateGuard guard(stateLock);
-    std::map<std::string, Connection *>::iterator it;
-
-    for (it = connections.begin(); it != connections.end(); ++it) {
+    for (auto &entry : connections) {
         // encode message for every connection because the
         //   connection version could be different.
-        if (it->first != fromID) {
-            it->second->sendMessage(message);
+        if (entry.first != fromID) {
+            entry.second->sendMessage(message);
         }
     }
     return 1;
@@ -219,7 +213,7 @@ int Channel::broadcast(const std::string &fromID, const std::string &message) {
 
 int Channel::sendTo(const std::string &connectionID, const std::string &message) {
     StateGuard guard(stateLock);
-    std::map<std::string, Connection *>::iterator conn = connections.find(connectionID);
+    auto conn = connections.find(connectionID);
     if (conn != connections.end()) {
         conn->second->sendMessage(message);
     }
@@ -232,36 +226,36 @@ void Channel::disconnect(const std::string &connectionID) {
     pendingRemovals.push_back(connectionID);
 }
 
-void Channel::rejectConnection(Connection *conn) {
+void Channel::rejectConnection(std::unique_ptr<Connection> conn) {
     //Disconnect user and send a User limit reached message
     conn->sendMessage("User limit reached!");
     conn->close();
-    delete conn;
 }
 
-void Channel::addConnection(Connection *conn) {
+void Channel::addConnection(std::unique_ptr<Connection> conn) {
     StateGuard guard(stateLock);
     //Check to see if max connections has been reached.
     if (this->maxConnections <= connections.size()) {
         //If so then disconnect user.
-        rejectConnection(conn);
+        rejectConnection(std::move(conn));
         return;
     }
 
+    // epoll keeps a non-owning pointer; the map below owns the connection.
     epoll_event ev{};
     ev.events = EPOLLIN | EPOLLET;
-    ev.data.ptr = conn;
+    ev.data.ptr = conn.get();
 
     if (epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev) == -1) {
         Log(getName() + ": unable to watch connection: " + errnoMessage());
         conn->close();
-        delete conn;
         return;
     }
 
-    connections.insert(std::pair<std::string, Connection *>(conn->getID(), conn));
+    const std::string id = conn->getID();
+    connections.emplace(id, std::move(conn));
     SLArg args;
-    args.push_back(conn->getID());
+    args.push_back(id);
     logicModule->call("onConnect", args);
     Log(getName() + ": Connection has been added");
 }
@@ -278,12 +272,12 @@ void Channel::processPendingRemovals() {
 }
 
 void Channel::removeConnection(const std::string &uid) {
-    std::map<std::string, Connection *>::iterator it = connections.find(uid);
+    auto it = connections.find(uid);
     if (it == connections.end()) {
         return;
     }
 
-    Connection *conn = it->second;
+    std::unique_ptr<Connection> conn = std::move(it->second);
     connections.erase(it);
 
     SLArg args;
@@ -292,7 +286,6 @@ void Channel::removeConnection(const std::string &uid) {
 
     epoll_ctl(eventFD, EPOLL_CTL_DEL, conn->getSocket(), nullptr);
     conn->close();
-    delete conn;
 }
 
 std::string Channel::getName() {

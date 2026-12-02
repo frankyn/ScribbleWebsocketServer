@@ -13,7 +13,7 @@ namespace scribble {
 */
 class DatabaseChannelSource : public ChannelSource {
 public:
-    explicit DatabaseChannelSource(Database &db);
+    explicit DatabaseChannelSource(Database &database);
     bool loadAll(std::vector<ChannelRecord> &records) override;
 
 private:

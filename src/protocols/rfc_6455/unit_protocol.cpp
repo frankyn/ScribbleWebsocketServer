@@ -1,3 +1,4 @@
+#include <memory>
 #include <iostream>
 #include <string>
 #include <cassert>
@@ -8,7 +9,7 @@ using namespace std;
 using namespace scribble;
 
 int main() {
-    WSProtocol *protocolTest = new RFC_6455();
+    std::unique_ptr<WSProtocol> protocolTest = std::make_unique<RFC_6455>();
     WSAttributes attributes;
     string exampleInput = "GET /chat HTTP/1.1\r\nHost: server.example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: http://example.com\r\nSec-WebSocket-Protocol: chat, superchat\r\nSec-WebSocket-Version: 13";
     string exampleResponse = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n";

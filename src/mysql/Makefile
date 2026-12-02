@@ -1,7 +1,8 @@
 include makefile.inc
 
 CC=g++
-CFLAGS=-c -Wall -std=c++20 -pthread -g
+WARNINGS=-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Wconversion -Wsign-conversion
+CFLAGS=-c $(WARNINGS) -std=c++20 -pthread -g
 LDFLAGS= -pthread
 EFLAGS=$(SQLSCHEMA-EFLAGS)
 SOURCES= MySQL.cpp MySQL.h

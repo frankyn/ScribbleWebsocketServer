@@ -1,4 +1,5 @@
 #include <cerrno>
+#include <memory>
 #include "ChannelSelector.h"
 #include "Connection.h"
 
@@ -14,12 +15,12 @@ static const size_t MAX_HANDSHAKE_BYTES = 8192;
 static const std::string NOT_FOUND_RESPONSE =
         "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 
-ChannelSelector::ChannelSelector(ConnectionQueue &queue,
-                                 WSProtocolFactory &protocols,
-                                 ChannelDirectory &channels,
-                                 std::chrono::milliseconds handshakeTimeout)
-        : queue(queue), protocols(protocols), channels(channels),
-          handshakeTimeout(handshakeTimeout) {
+ChannelSelector::ChannelSelector(ConnectionQueue &connectionQueue,
+                                 WSProtocolFactory &protocolFactory,
+                                 ChannelDirectory &directory,
+                                 std::chrono::milliseconds timeout)
+        : queue(connectionQueue), protocols(protocolFactory), channels(directory),
+          handshakeTimeout(timeout) {
 }
 
 namespace {
@@ -39,7 +40,7 @@ std::string readHandshake(Connection &connection) {
         if (bytes <= 0) {
             return {};  // closed, error, or receive timeout
         }
-        request.append(buffer, bytes);
+        request.append(buffer, static_cast<size_t>(bytes));
     }
     return request;
 }
@@ -65,7 +66,7 @@ void ChannelSelector::Execute() {
 
 void ChannelSelector::handle(int desc) {
     Log("Channel Selector: new connection");
-    Connection *connection = new Connection(desc, protocols.create());
+    auto connection = std::make_unique<Connection>(desc, protocols.create());
 
     Log("Channel Selector: waiting for handshake");
     // A client that connects and never sends must not hold this thread.
@@ -94,7 +95,6 @@ void ChannelSelector::handle(int desc) {
     }
 
     connection->close();
-    delete connection;  // Protocol is freed within ~Connection()
 }
 
 }  // namespace scribble

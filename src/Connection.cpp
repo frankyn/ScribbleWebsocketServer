@@ -1,15 +1,14 @@
 #include <random>
+#include <utility>
 #include "Connection.h"
 
 namespace scribble {
 
-Connection::Connection(int desc, WSProtocol *proto)
-        : uniqueID(generateID(10)), socket(desc), protocol(proto) {
+Connection::Connection(int desc, std::unique_ptr<WSProtocol> proto)
+        : uniqueID(generateID(10)), socket(desc), protocol(std::move(proto)) {
 }
 
-Connection::~Connection() {
-    delete protocol;
-}
+Connection::~Connection() = default;
 
 std::string Connection::generateID(int len) {
     static const char alphanum[] =
@@ -41,20 +40,20 @@ std::string Connection::getSocket_str() {
     return socket.getSocket_str();
 }
 
-int Connection::recv(void *buffer, size_t len) {
-    return socket.recv(buffer, len);
+int Connection::recv(void *data, size_t len) {
+    return socket.recv(data, len);
 }
 
-int Connection::recvNonBlocking(void *buffer, size_t len) {
-    return socket.recv(buffer, len, MSG_DONTWAIT);
+int Connection::recvNonBlocking(void *data, size_t len) {
+    return socket.recv(data, len, MSG_DONTWAIT);
 }
 
 bool Connection::setReceiveTimeout(std::chrono::milliseconds timeout) {
     return socket.setReceiveTimeout(timeout);
 }
 
-int Connection::send(const void *buffer, size_t len) {
-    return socket.send(buffer, len);
+int Connection::send(const void *data, size_t len) {
+    return socket.send(data, len);
 }
 
 int Connection::sendMessage(const std::string &message, WSOpcode opcode) {

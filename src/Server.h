@@ -1,6 +1,7 @@
 #ifndef SERVER_HEADER
 #define SERVER_HEADER
 
+#include <memory>
 #include <string>
 #include <vector>
 #include "./common/TCPListener.h"
@@ -35,8 +36,8 @@ public:
 */
 class Server : public ThreadClass, public ServerStatus {
 public:
-    Server(ServerConfig config, ChannelRegistry &registry,
-           ChannelSynchronizer &synchronizer, WSProtocolFactory &protocols);
+    Server(ServerConfig serverConfig, ChannelRegistry &channelRegistry,
+           ChannelSynchronizer &channelSynchronizer, WSProtocolFactory &protocolFactory);
 
     ~Server() override;
 
@@ -61,7 +62,7 @@ private:
     ChannelSynchronizer &synchronizer;
     WSProtocolFactory &protocols;
     ConnectionQueue queue;
-    std::vector<ChannelSelector *> selectors;
+    std::vector<std::unique_ptr<ChannelSelector>> selectors;
     TCPListener listenerSocket;
 };
 
