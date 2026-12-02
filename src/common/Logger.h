@@ -23,7 +23,6 @@ public:
 class FileLogSink : public LogSink {
 public:
     explicit FileLogSink(const std::string &path = "logs/logger.txt");
-
     void write(const LogString &line);
 
 private:
@@ -42,9 +41,7 @@ public:
 
 private:
     Logger();
-
     Logger(Logger const &);
-
     Logger &operator=(Logger const &);
 
     std::mutex lock;
