@@ -89,15 +89,46 @@ WSParse RFC_6455::parseFrame(std::string_view input, WSFrame &frame, size_t &con
     if (input.size() < 2) {
         return WSParse::Incomplete;
     }
-    const auto byte = [&input](size_t i) { return static_cast<unsigned char>(input[i]); };
-    const bool fin = (byte(0) & 0x80) != 0;
-    // RSV1-3 must be 0: no extensions are negotiated (section 5.2).
-    if ((byte(0) & 0x70) != 0) {
+    const auto first = static_cast<unsigned char>(input[0]);
+    if (!validHeader(first, static_cast<unsigned char>(input[1]))) {
         return WSParse::Error;
     }
-    const unsigned char opcode = byte(0) & 0x0F;
-    const bool control = (opcode & 0x08) != 0;
-    // Checked before converting: the other values are reserved.
+    uint64_t length = 0;
+    size_t maskOffset = 0;
+    const WSParse lengthRead = readLength(input, length, maskOffset);
+    if (lengthRead != WSParse::Frame) {
+        return lengthRead;
+    }
+    const bool fin = (first & 0x80) != 0;
+    const unsigned char opcode = first & 0x0F;
+    if (!validControlFrame(opcode, fin, length)) {
+        return WSParse::Error;
+    }
+    const size_t payloadOffset = maskOffset + 4;
+    if (input.size() < payloadOffset || input.size() - payloadOffset < length) {
+        return WSParse::Incomplete;
+    }
+    frame.fin = fin;
+    frame.opcode = static_cast<WSOpcode>(opcode);
+    applyMask(input.substr(payloadOffset, static_cast<size_t>(length)),
+              input.substr(maskOffset, 4), frame.payload);
+    consumed = payloadOffset + static_cast<size_t>(length);
+    return WSParse::Frame;
+}
+
+bool RFC_6455::validHeader(unsigned char first, unsigned char second) {
+    // RSV1-3 must be 0: no extensions are negotiated (section 5.2).
+    if ((first & 0x70) != 0) {
+        return false;
+    }
+    if (!knownOpcode(first & 0x0F)) {
+        return false;
+    }
+    // Every frame from a client must be masked (section 5.1).
+    return (second & 0x80) != 0;
+}
+
+bool RFC_6455::knownOpcode(unsigned char opcode) {
     switch (opcode) {
     case static_cast<unsigned char>(WSOpcode::Continuation):
     case static_cast<unsigned char>(WSOpcode::Text):
@@ -105,16 +136,17 @@ WSParse RFC_6455::parseFrame(std::string_view input, WSFrame &frame, size_t &con
     case static_cast<unsigned char>(WSOpcode::Close):
     case static_cast<unsigned char>(WSOpcode::Ping):
     case static_cast<unsigned char>(WSOpcode::Pong):
-        break;
+        return true;
     default:
-        return WSParse::Error;
+        // The other values are reserved.
+        return false;
     }
-    // Every frame from a client must be masked (section 5.1).
-    if ((byte(1) & 0x80) == 0) {
-        return WSParse::Error;
-    }
-    uint64_t length = byte(1) & 0x7F;
-    size_t offset = 2;
+}
+
+WSParse RFC_6455::readLength(std::string_view input, uint64_t &length, size_t &offset) {
+    const auto byte = [&input](size_t i) { return static_cast<unsigned char>(input[i]); };
+    length = byte(1) & 0x7F;
+    offset = 2;
     if (length == 126) {
         if (input.size() < 4) {
             return WSParse::Incomplete;
@@ -135,46 +167,57 @@ WSParse RFC_6455::parseFrame(std::string_view input, WSFrame &frame, size_t &con
         }
         offset = 10;
     }
-    // Control frames are never fragmented and carry at most 125 bytes
-    // (section 5.5).
-    if (control && (!fin || length > 125)) {
-        return WSParse::Error;
-    }
-    const size_t maskOffset = offset;
-    offset += 4;
-    if (input.size() < offset || input.size() - offset < length) {
-        return WSParse::Incomplete;
-    }
-    frame.fin = fin;
-    frame.opcode = static_cast<WSOpcode>(opcode);
-    frame.payload.resize(static_cast<size_t>(length));
-    for (size_t i = 0; i < frame.payload.size(); ++i) {
-        frame.payload[i] = static_cast<char>(byte(offset + i) ^ byte(maskOffset + (i % 4)));
-    }
-    consumed = offset + static_cast<size_t>(length);
     return WSParse::Frame;
 }
 
-std::string RFC_6455::encode(const std::string &input, WSOpcode opcode) {
-    std::string encodedInput;
-    unsigned long len = input.length();
-    // FIN + opcode; server frames are never masked.
-    encodedInput += static_cast<char>(0x80 | static_cast<unsigned char>(opcode));
-    if (len <= 125) {
-        encodedInput += static_cast<char>(len);
-    } else if (len <= 65535) {
-        encodedInput += static_cast<char>(126);
-        encodedInput += static_cast<char>(len >> 8);
-        encodedInput += static_cast<char>(len);
+bool RFC_6455::validControlFrame(unsigned char opcode, bool fin, uint64_t length) {
+    const bool control = (opcode & 0x08) != 0;
+    return !control || (fin && length <= 125);
+}
+
+void RFC_6455::applyMask(std::string_view data, std::string_view key, std::string &out) {
+    out.resize(data.size());
+    for (size_t i = 0; i < data.size(); ++i) {
+        out[i] = static_cast<char>(static_cast<unsigned char>(data[i]) ^
+                                   static_cast<unsigned char>(key[i % 4]));
+    }
+}
+
+void RFC_6455::appendLength(std::string &frame, uint64_t length, bool mask) {
+    const unsigned char maskBit = mask ? 0x80 : 0x00;
+    if (length <= 125) {
+        frame += static_cast<char>(maskBit | length);
+    } else if (length <= 65535) {
+        frame += static_cast<char>(maskBit | 126);
+        frame += static_cast<char>(length >> 8);
+        frame += static_cast<char>(length);
     } else {
         // 64-bit big-endian length
-        encodedInput += static_cast<char>(127);
+        frame += static_cast<char>(maskBit | 127);
         for (int shift = 56; shift >= 0; shift -= 8) {
-            encodedInput += static_cast<char>(len >> shift);
+            frame += static_cast<char>(length >> shift);
         }
     }
-    encodedInput += input;
-    return encodedInput;
+}
+
+std::string RFC_6455::encode(const std::string &input, WSOpcode opcode) {
+    return encode(input, opcode, FrameOptions{});
+}
+
+std::string RFC_6455::encode(const std::string &input, WSOpcode opcode,
+                             const FrameOptions &options) {
+    std::string frame(1, static_cast<char>((options.fin ? 0x80 : 0x00) |
+                                           static_cast<unsigned char>(opcode)));
+    appendLength(frame, input.length(), options.mask);
+    if (!options.mask) {
+        return frame + input;
+    }
+    const std::string_view key(reinterpret_cast<const char *>(options.maskKey.data()),
+                               options.maskKey.size());
+    frame += key;
+    std::string payload;
+    applyMask(input, key, payload);
+    return frame + payload;
 }
 
 }  // namespace scribble

@@ -93,26 +93,10 @@ ChannelSynchronizer::Clock::time_point at(int seconds) {
 // A frame as a client sends it: masked, as RFC 6455 section 5.3 requires.
 std::string clientFrame(const std::string &payload, WSOpcode opcode = WSOpcode::Text,
                         bool fin = true) {
-    std::string frame(1, static_cast<char>((fin ? 0x80 : 0x00) | static_cast<unsigned char>(opcode)));
-    size_t length = payload.size();
-    if (length <= 125) {
-        frame += static_cast<char>(0x80 | length);
-    } else if (length <= 65535) {
-        frame += static_cast<char>(0xfe);
-        frame += static_cast<char>(length >> 8);
-        frame += static_cast<char>(length);
-    } else {
-        frame += static_cast<char>(0xff);
-        for (int shift = 56; shift >= 0; shift -= 8) {
-            frame += static_cast<char>(length >> shift);
-        }
-    }
-    const std::string key("\x12\x34\x56\x78", 4);
-    frame += key;
-    for (size_t i = 0; i < payload.size(); ++i) {
-        frame += static_cast<char>(payload[i] ^ key[i % 4]);
-    }
-    return frame;
+    RFC_6455::FrameOptions options;
+    options.fin = fin;
+    options.mask = true;
+    return RFC_6455().encode(payload, opcode, options);
 }
 
 // Polls `done` every 10 ms for up to 2 s.

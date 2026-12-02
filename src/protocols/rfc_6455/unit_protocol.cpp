@@ -267,6 +267,45 @@ void encodeWritesPongFrame() {
     assert(pong == string("\x8a\x02hi", 4));
 }
 
+void encodeMasksClientFrames() {
+    RFC_6455 protocol;
+    RFC_6455::FrameOptions client;
+    client.mask = true;
+    client.maskKey = {0x37, 0xfa, 0x21, 0x3d};
+
+    string encoded = protocol.encode(exampleWSMessage_small_payload, WSOpcode::Text, client);
+
+    // The masked example from RFC 6455 section 5.7.
+    assert(encoded == masked(exampleWSMessage_small));
+}
+
+void encodeWritesNonFinalFragments() {
+    RFC_6455 protocol;
+    RFC_6455::FrameOptions fragment;
+    fragment.fin = false;
+    fragment.mask = true;
+
+    Parsed parsed = parse(protocol.encode("Hel", WSOpcode::Text, fragment));
+
+    assert(parsed.result == WSParse::Frame);
+    assert(!parsed.frame.fin && parsed.frame.payload == "Hel");
+}
+
+void encodedClientFramesRoundTrip() {
+    RFC_6455 protocol;
+    RFC_6455::FrameOptions client;
+    client.mask = true;
+    const size_t sizes[] = {0, 125, 126, 65535, 65536};  // each length encoding's edges
+    for (size_t size : sizes) {
+        string payload(size, 'q');
+
+        Parsed parsed = parse(protocol.encode(payload, WSOpcode::Binary, client));
+
+        assert(parsed.result == WSParse::Frame);
+        assert(parsed.frame.opcode == WSOpcode::Binary && parsed.frame.payload == payload);
+    }
+}
+
 void encodeWritesCloseFrame() {
     RFC_6455 protocol;
 
@@ -297,6 +336,9 @@ int main() {
     RUN(encodeUses64BitLengthAbove65535Bytes);
     RUN(encodeWritesSmallMessageAsOneTextFrame);
     RUN(encodeWritesPongFrame);
+    RUN(encodeMasksClientFrames);
+    RUN(encodeWritesNonFinalFragments);
+    RUN(encodedClientFramesRoundTrip);
     RUN(encodeWritesCloseFrame);
     cout << "All protocol tests passed" << endl;
     return 0;
