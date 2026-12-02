@@ -52,7 +52,7 @@ public:
     std::string pendingScript;
     std::vector<std::unique_ptr<Connection>> connections;
     bool started{false}, stopped{false};
-    int beats{0};
+    std::atomic<int> beats{0};  // beaten from the heartbeat thread
 };
 
 class FakeChannelFactory : public ChannelFactory {

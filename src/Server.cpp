@@ -4,14 +4,15 @@
 
 namespace scribble {
 
-// Accept() returns at least this often (seconds) so beats and syncs run
-// even when no client connects.
+// Accept() returns at least this often (seconds) to check for shutdown.
 static const int ACCEPT_TIMEOUT_SECONDS = 25;
 
 Server::Server(ServerConfig serverConfig, ChannelRegistry &channelRegistry,
                ChannelSynchronizer &channelSynchronizer, WSProtocolFactory &protocolFactory)
         : config(std::move(serverConfig)), registry(channelRegistry),
-          synchronizer(channelSynchronizer), protocols(protocolFactory) {
+          synchronizer(channelSynchronizer), protocols(protocolFactory),
+          heartbeat(channelRegistry, channelSynchronizer,
+                    std::chrono::milliseconds(config.beatIntervalMs)) {
 }
 
 Server::~Server() {
@@ -31,6 +32,7 @@ bool Server::start() {
         return false;
     }
     listenerSocket.setTimeout(listenerSocket.getSocket(), ACCEPT_TIMEOUT_SECONDS, 0);
+    heartbeat.Start();
     Log("Listener: Starting");
     return Start();
 }
@@ -43,7 +45,8 @@ void Server::stop() {
         ::shutdown(listenerSocket.getSocket(), SHUT_RDWR);
     }
     Wait();
-
+    heartbeat.RequestStop();
+    heartbeat.Wait();
     selectors.clear();  // each destructor stops and joins its thread
     registry.stopAll();
 }
@@ -54,12 +57,10 @@ void Server::Setup() {
 void Server::Execute() {
     Log("Listener: Started");
     while (!StopRequested()) {
-        //Check for updated scripts and new channels.
-        synchronizer.syncIfDue();
-        //Call doBeat to tell LUA Scripts to call onBeat
-        registry.beatAll();
+        // Beats and channel syncs run on the heartbeat thread, so this
+        // thread only accepts.
         int incomingFD = listenerSocket.accept();
-        if (incomingFD > 0) {
+        if (incomingFD >= 0) {
             Log("Listener: New Connection");
             queue.push(incomingFD);
         }

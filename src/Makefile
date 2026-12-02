@@ -12,7 +12,7 @@ PROTOCOL = protocols/rfc_6455/RFC_6455.cpp protocols/rfc_6455/sha1/sha1.cpp \
 SCRIPTING = scriptloader/ScriptLoader.cc
 STORAGE = mysql/MySQL.cpp
 CORE = Connection.cpp ConnectionQueue.cpp Channel.cc ChannelRegistry.cpp \
-       ChannelSynchronizer.cpp ChannelSelector.cpp ChannelLuaBindings.cpp \
+       ChannelSynchronizer.cpp ChannelSelector.cpp ChannelLuaBindings.cpp ChannelHeartbeat.cpp \
        DatabaseChannelSource.cpp Console.cpp ServerConfig.cpp Server.cpp
 
 SOURCES = main.cpp $(CORE) $(COMMON) $(PROTOCOL) $(SCRIPTING) $(STORAGE)
@@ -25,7 +25,7 @@ $(VENDORED): WARNINGS += -Wno-conversion -Wno-sign-conversion
 
 # Unit tests that need no database or network.
 TEST_SOURCES = tests/unit_core.cpp tests/fakes.cpp Connection.cpp ConnectionQueue.cpp Channel.cc \
-               ChannelRegistry.cpp ChannelSynchronizer.cpp ChannelSelector.cpp \
+               ChannelRegistry.cpp ChannelSynchronizer.cpp ChannelSelector.cpp ChannelHeartbeat.cpp \
                Console.cpp $(COMMON) $(PROTOCOL)
 TEST_OBJECTS = $(addsuffix .o,$(basename $(TEST_SOURCES)))
 
