@@ -14,8 +14,8 @@ namespace scribble {
 
     WSHandshake:
         int handshake ( input, response ):
-            Reads a new client's opening request, checks the WebSocket version
-            and fills in the channel and the server response.
+            Reads a new client's opening request, checks that it is a valid
+            WebSocket upgrade and fills in the channel and the server response.
             (int) return will give status
                 :  0 - protocol response was created
                 : -1 - incorrect protocol input

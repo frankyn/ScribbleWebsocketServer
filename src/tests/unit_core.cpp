@@ -684,6 +684,23 @@ void selectorHangsUpOnSilentClients() {
     ::close(fds[1]);
 }
 
+void selectorAnswersBadRequestWith400() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    std::string plainGet = "GET /chat HTTP/1.1\r\nHost: example.com\r\n\r\n";
+    CHECK(::send(fds[1], plainGet.c_str(), plainGet.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+
+    CHECK(readAll(fds[1]).find("HTTP/1.1 400 Bad Request") == 0);
+    CHECK(directory.routed.empty());
+    ::close(fds[1]);
+}
+
 void selectorReadsHandshakeSplitAcrossPackets() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -952,6 +969,7 @@ int main() {
     RUN(selectorRoutesNothingFromSilentClients);
     RUN(selectorHangsUpOnSilentClients);
     RUN(selectorReadsHandshakeSplitAcrossPackets);
+    RUN(selectorAnswersBadRequestWith400);
     RUN(sendToClosedPeerReturnsError);
     RUN(channelReadsWholeBurstFromOneEvent);
     RUN(channelAnswersControlFrames);

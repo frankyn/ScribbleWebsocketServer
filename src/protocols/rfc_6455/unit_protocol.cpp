@@ -79,6 +79,92 @@ void handshakeRespondsWithSwitchingProtocols() {
     assert(exampleResponse.compare(attributes.response) == 0);
 }
 
+namespace {
+// exampleInput with one header line replaced (or removed if `with` is "").
+string requestWith(const string &line, const string &with) {
+    string request = exampleInput;
+    string::size_type at = request.find(line);
+    assert(at != string::npos);
+    string::size_type end = request.find("\r\n", at);
+    request.replace(at, end == string::npos ? string::npos : end - at + 2,
+                    with.empty() ? "" : with + "\r\n");
+    return request;
+}
+}  // namespace
+
+void handshakeAcceptsAnyHeaderNameCase() {
+    RFC_6455 protocol;
+    WSAttributes attributes;
+    string request = "GET /chat HTTP/1.1\r\nhost: a\r\nupgrade: WebSocket\r\n"
+                     "connection: keep-alive, upgrade\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                     "SEC-WEBSOCKET-VERSION: 13\r\n\r\n";
+
+    int result = protocol.handshake(request, &attributes);
+
+    assert(result == 0);
+    assert(exampleResponse.compare(attributes.response) == 0);
+}
+
+void handshakeLeavesQueryStringOutOfChannel() {
+    RFC_6455 protocol;
+    WSAttributes attributes;
+    string request = exampleInput;
+    request.replace(0, string("GET /chat").size(), "GET /chat?user=1");
+
+    protocol.handshake(request, &attributes);
+
+    assert(attributes.channel == "chat");
+}
+
+void handshakeRejectsMissingUpgradeHeader() {
+    RFC_6455 protocol;
+    WSAttributes attributes;
+
+    int result = protocol.handshake(requestWith("Upgrade: websocket", ""), &attributes);
+
+    assert(result == -1);
+}
+
+void handshakeRejectsMissingConnectionUpgrade() {
+    RFC_6455 protocol;
+    WSAttributes attributes;
+
+    int result = protocol.handshake(requestWith("Connection: Upgrade", "Connection: keep-alive"),
+                                    &attributes);
+
+    assert(result == -1);
+}
+
+void handshakeRejectsOtherMethods() {
+    RFC_6455 protocol;
+    WSAttributes attributes;
+    string request = exampleInput;
+    request.replace(0, 3, "POST");
+
+    int result = protocol.handshake(request, &attributes);
+
+    assert(result == -1);
+}
+
+void handshakeRejectsMissingKey() {
+    RFC_6455 protocol;
+    WSAttributes attributes;
+
+    int result = protocol.handshake(requestWith("Sec-WebSocket-Key:", ""), &attributes);
+
+    assert(result == -1);
+}
+
+void handshakeRejectsOtherVersions() {
+    RFC_6455 protocol;
+    WSAttributes attributes;
+
+    int result = protocol.handshake(requestWith("Sec-WebSocket-Version:", "Sec-WebSocket-Version: 8"),
+                                    &attributes);
+
+    assert(result == -1);
+}
+
 void decodeReadsSmallUnmaskedFrame() {
     RFC_6455 protocol;
 
@@ -375,6 +461,13 @@ int main() {
     RUN(handshakeAcceptsVersion13Request);
     RUN(handshakeReadsChannelFromPath);
     RUN(handshakeRespondsWithSwitchingProtocols);
+    RUN(handshakeAcceptsAnyHeaderNameCase);
+    RUN(handshakeLeavesQueryStringOutOfChannel);
+    RUN(handshakeRejectsMissingUpgradeHeader);
+    RUN(handshakeRejectsMissingConnectionUpgrade);
+    RUN(handshakeRejectsOtherMethods);
+    RUN(handshakeRejectsMissingKey);
+    RUN(handshakeRejectsOtherVersions);
     RUN(decodeReadsSmallUnmaskedFrame);
     RUN(encodeThenDecodeRoundTripsSmallMessage);
     RUN(decodeReadsLargeMaskedFrame);
