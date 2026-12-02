@@ -17,9 +17,7 @@ public:
     virtual ~ScriptEngine() {}
 
     virtual int loadText(std::string script) = 0;
-
     virtual void call(std::string function) = 0;
-
     virtual void call(std::string function, SLArg args) = 0;
 };
 

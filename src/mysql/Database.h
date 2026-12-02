@@ -19,11 +19,8 @@ public:
     virtual ~Database() {}
 
     virtual int query(std::string) = 0;
-
     virtual int exec(std::string) = 0;
-
     virtual int hasNext() = 0;
-
     virtual std::vector<std::string> next() = 0;
 };
 

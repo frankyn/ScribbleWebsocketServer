@@ -1,7 +1,6 @@
 #include "TCPClient.h"
 
 TCPClient::TCPClient() : isConnected(false) {
-
 }
 
 TCPClient::TCPClient(int desc) {
@@ -10,7 +9,6 @@ TCPClient::TCPClient(int desc) {
 }
 
 TCPClient::~TCPClient() {
-
 }
 
 void *TCPClient::get_in_addr(struct sockaddr *sa) {
@@ -54,7 +52,6 @@ int TCPClient::connect(const char *ip, const char *port) {
         freeaddrinfo(servinfo); // all done with this structure
 
     } catch (LogString e) {
-
     }
     return 0;
 }

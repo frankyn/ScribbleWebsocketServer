@@ -4,7 +4,6 @@
 #ifndef WSPROTOCOL_HEADER
 #define WSPROTOCOL_HEADER
 
-
 /*
     WebSocket protocol abstractions.
 
@@ -61,11 +60,8 @@ public:
     virtual ~WSFrameCodec() {}
 
     virtual int packetComplete(const std::string input) = 0;
-
     virtual unsigned long packetRealLength(const std::string) = 0;
-
     virtual std::string decode(const std::string input) = 0;
-
     virtual std::string encode(const std::string input) = 0;
 };
 
