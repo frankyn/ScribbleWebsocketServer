@@ -47,6 +47,7 @@ public:
     void addConnection(std::unique_ptr<Connection> connection) override;
     void doBeat() override;
     int usersConnected() override;
+    bool isFull() override;
     void start() override;
     void stop() override;
 

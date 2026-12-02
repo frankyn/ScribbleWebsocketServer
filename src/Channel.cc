@@ -65,6 +65,11 @@ int Channel::usersConnected() {
     return static_cast<int>(connections.size());
 }
 
+bool Channel::isFull() {
+    StateGuard guard(stateLock);
+    return connections.size() >= maxConnections;
+}
+
 std::string Channel::currentScript() {
     StateGuard guard(stateLock);
     return scriptUpdate.empty() ? scriptFile : scriptUpdate;
@@ -221,8 +226,10 @@ void Channel::disconnect(const std::string &connectionID) {
 }
 
 void Channel::rejectConnection(std::unique_ptr<Connection> conn) {
-    //Disconnect user and send a User limit reached message
-    conn->sendMessage("User limit reached!");
+    // The selector refuses full channels with 503 before upgrading; this
+    // covers a channel that filled up after that check. Close with 1013
+    // (Try Again Later) so the client knows why.
+    conn->sendMessage(std::string("\x03\xf5", 2) + "channel is full", WSOpcode::Close);
     conn->close();
 }
 
