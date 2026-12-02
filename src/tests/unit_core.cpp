@@ -802,6 +802,88 @@ void channelAnswersControlFrames() {
     channel.stop();
 }
 
+void channelDropsClientsThatStopReading() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, std::move(owned));
+    channel.start();
+    int slow[2], fast[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, slow) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fast) == 0);
+    channel.addConnection(std::make_unique<Connection>(slow[0], std::make_unique<RFC_6455>()));
+    channel.addConnection(std::make_unique<Connection>(fast[0], std::make_unique<RFC_6455>()));
+    std::string slowID = script->connected()[0];
+    auto started = std::chrono::steady_clock::now();
+
+    // 20 MB to a client that never reads: each send used to block, holding
+    // the channel lock, once the socket buffer was full.
+    for (int i = 0; i < 20; ++i) {
+        channel.sendTo(slowID, std::string(size_t{1024} * 1024, 'x'));
+    }
+
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+    CHECK(waitFor([&] { return channel.usersConnected() == 1; }));
+    // The other client is still served.
+    std::string hello = RFC_6455().encode("hello");
+    CHECK(::send(fast[1], hello.c_str(), hello.size(), 0) == (ssize_t) hello.size());
+    CHECK(waitFor([&] { return script->messages().size() == 1; }));
+    ::close(slow[1]);
+    ::close(fast[1]);
+    channel.stop();
+}
+
+void channelSendsQueuedDataWhenClientCatchesUp() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, std::move(owned));
+    channel.start();
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    channel.addConnection(std::make_unique<Connection>(fds[0], std::make_unique<RFC_6455>()));
+    std::string id = script->connected()[0];
+    // Larger than a socket buffer, so most of it waits in the queue.
+    std::string big(size_t{4} * 1024 * 1024, 'y');
+    std::string expected = RFC_6455().encode(big);
+
+    channel.sendTo(id, big);
+    std::string received;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (received.size() < expected.size() && std::chrono::steady_clock::now() < deadline) {
+        received += readBytes(fds[1], expected.size() - received.size());
+    }
+
+    CHECK(received == expected);
+    CHECK(channel.usersConnected() == 1);
+    ::close(fds[1]);
+    channel.stop();
+}
+
+void registryBeatsWithoutHoldingItsLock() {
+    // A channel whose beat waits until the registry answers a lookup.
+    class SlowChannel : public FakeChannel {
+    public:
+        SlowChannel(ChannelRegistry &channelRegistry, ChannelRecord channelRecord)
+                : FakeChannel(std::move(channelRecord)), registry(channelRegistry) {}
+
+        void doBeat() override { lookedUp = registry.exists("other"); }
+
+        ChannelRegistry &registry;
+        bool lookedUp{false};
+    };
+    ChannelRegistry registry;
+    auto owned = std::make_unique<SlowChannel>(registry, ChannelRecord{1, "Slow", "slow", ""});
+    SlowChannel *slow = owned.get();
+    registry.add("slow", std::move(owned));
+    registry.add("other", std::make_unique<FakeChannel>(ChannelRecord{2, "Other", "other", ""}));
+
+    // With the lock held during beats, exists() would deadlock here.
+    registry.beatAll();
+
+    CHECK(slow->lookedUp);
+}
+
 void channelDisconnectsOversizedMessage() {
     auto owned = std::make_unique<RecordingScript>();
     RecordingScript *script = owned.get();  // owned by the channel
@@ -956,6 +1038,9 @@ int main() {
     RUN(channelReadsWholeBurstFromOneEvent);
     RUN(channelAnswersControlFrames);
     RUN(channelDisconnectsOversizedMessage);
+    RUN(channelDropsClientsThatStopReading);
+    RUN(channelSendsQueuedDataWhenClientCatchesUp);
+    RUN(registryBeatsWithoutHoldingItsLock);
     RUN(channelRemovesConnectionWhenClientHangsUp);
     RUN(selectorThreadStopsPromptly);
     RUN(consoleRunsRegisteredCommands);

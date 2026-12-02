@@ -36,9 +36,20 @@ bool ChannelRegistry::route(const std::string &channel, std::unique_ptr<Connecti
     return true;
 }
 
-void ChannelRegistry::beatAll() {
+std::vector<ManagedChannel *> ChannelRegistry::snapshot() {
     Guard guard(lock);
+    std::vector<ManagedChannel *> all;
+    all.reserve(channels.size());
     for (auto &[key, channel] : channels) {
+        all.push_back(channel.get());
+    }
+    return all;
+}
+
+// Without the registry lock: a busy channel must not stop the selectors
+// from routing connections to the others.
+void ChannelRegistry::beatAll() {
+    for (ManagedChannel *channel : snapshot()) {
         channel->doBeat();
     }
 }
@@ -51,9 +62,8 @@ void ChannelRegistry::stopAll() {
 }
 
 int ChannelRegistry::usersConnected() {
-    Guard guard(lock);
     int users = 0;
-    for (auto &[key, channel] : channels) {
+    for (ManagedChannel *channel : snapshot()) {
         users += channel->usersConnected();
     }
     return users;

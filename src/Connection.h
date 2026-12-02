@@ -38,8 +38,25 @@ public:
 
     int send(const void *data, size_t len);
 
-    // Encode a message with this connection's protocol and send it.
+    // Encode a message with this connection's protocol and send what the
+    // socket takes now without blocking; the rest is queued and sent by
+    // flush(). Returns -1 once the client is gone or has more than
+    // maxPendingBytes waiting (it should then be disconnected), else the
+    // size of the encoded message.
+    //
+    // Not thread-safe: the owner (a Channel, under its lock) serializes
+    // sendMessage() and flush().
     int sendMessage(const std::string &message, WSOpcode opcode = WSOpcode::Text);
+
+    // Sends as much queued data as the socket takes without blocking.
+    // Returns false once sending has failed.
+    bool flush();
+
+    // Bytes queued for the client but not yet sent.
+    size_t pendingBytes() const;
+
+    // A client that lets more than this pile up is not reading.
+    static constexpr size_t maxPendingBytes = size_t{16} * 1024 * 1024;
 
     int close();
     int handshake(const std::string &, WSAttributes *);
@@ -60,6 +77,10 @@ private:
 
     std::string uniqueID;
     std::string buffer;
+    // Encoded frames waiting to be sent; bytes before outPos were sent.
+    std::string outbox;
+    size_t outPos = 0;
+    bool sendFailed = false;
     TCPClient socket;
     std::unique_ptr<WSProtocol> protocol;
 };

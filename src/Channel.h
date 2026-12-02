@@ -29,6 +29,11 @@ Thread safety:
 	thread. All of them take stateLock, so the script and the connection map
 	are used by one thread at a time.
 
+	Sends never block while stateLock is held: what a socket cannot take is
+	queued on the Connection and sent when epoll reports the socket writable.
+	A client with more than Connection::maxPendingBytes queued is not
+	reading and is disconnected.
+
 Todo:
 	Add in the ability to check to see if settings were updated for channel.
 */
@@ -67,6 +72,8 @@ private:
 
     void Execute() override;
     void readFrom(Connection *);
+    void send(Connection *);
+    void deliver(Connection &conn, const std::string &message, WSOpcode opcode = WSOpcode::Text);
     bool dispatchMessages(Connection *);
     void removeConnection(const std::string &connectionID);
     void processPendingRemovals();
