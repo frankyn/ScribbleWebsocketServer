@@ -84,3 +84,8 @@ Interfaces live in `ChannelInterfaces.h`, `protocols/WSProtocol.h`,
 `scriptloader/ScriptEngine.h`, `mysql/Database.h` and `common/Logger.h`
 (`LogSink`).
 
+# Examples
+
+- [`examples/chat`](examples/chat): a browser chat client with a one-click
+  self-test, for testing the server end to end.
+
