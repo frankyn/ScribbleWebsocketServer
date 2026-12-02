@@ -27,21 +27,36 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            g++ cmake pkg-config liblua5.1-0-dev libmysqlclient-dev mysql-client
+            g++ make pkg-config liblua5.1-0-dev libmysqlclient-dev mysql-client
 
       - name: Build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build -j"$(nproc)"
+          make -C src -j"$(nproc)"
+          make -C src unit -j"$(nproc)"
+          make -C src/protocols/rfc_6455 unit
+          make -C src/scriptloader unit
+          make -C src/mysql unit
 
       - name: Unit tests
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          (cd src/protocols/rfc_6455 && ./RFC_6455_Unit_Test)
+          (cd src/scriptloader && ./unit_scriptloader)
+          (cd src && ./tests/unit_core)
+
+      - name: Database unit test
+        working-directory: src/mysql
+        env:
+          TEST_HOST: 127.0.0.1
+          TEST_USER: scribble
+          TEST_PASS: scribble
+          TEST_DATABASE: scribble
+        run: ./unit_mysql
 
       - name: Load the sample channel
         run: mysql -h 127.0.0.1 -u scribble -pscribble scribble < src/config/scribble.sql
@@ -63,7 +78,7 @@ jobs:
           EOF
           # The console reads commands from stdin and stops at end of input,
           # so give it an input that stays open.
-          nohup sh -c 'tail -f /dev/null | ../build/Scribble' > scribble.log 2>&1 &
+          nohup sh -c 'tail -f /dev/null | ./Scribble' > scribble.log 2>&1 &
           for _ in $(seq 50); do
             if (echo > /dev/tcp/127.0.0.1/1035) 2>/dev/null; then exit 0; fi
             sleep 0.2
@@ -75,16 +90,16 @@ jobs:
       - name: WebSocket protocol checks
         run: python3 tests/e2e.py 1035 scribblechat_channel
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Browser self-test (examples/chat)
         run: node examples/chat/run-selftest.mjs ws://127.0.0.1:1035 scribblechat_channel selftest.png
 
       - name: Upload server log and screenshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-results
           path: |
