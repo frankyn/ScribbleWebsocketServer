@@ -68,19 +68,36 @@ public:
     // Add bytes read from the socket to the incoming buffer.
     void appendIncoming(const std::string &data);
 
-    // Bytes received but not yet taken by nextMessage().
+    // Bytes received but not yet taken by nextMessage(), including the
+    // fragments of a message that has not finished.
     size_t bufferedBytes() const;
 
-    // If the buffer holds a complete message, remove it, decode it into
-    // `message` and return true. Returns false when no complete message is
-    // waiting. A decoded payload can be empty.
+    // If the buffer holds a complete message or a control frame, remove it,
+    // decode it into `message` and return true. Returns false when nothing
+    // complete is waiting, or once the client has broken the protocol (see
+    // protocolError()). Control frames are returned as they arrive, even
+    // between the fragments of a message. A decoded payload can be empty.
     bool nextMessage(IncomingMessage &message);
+
+    // True once the client has sent something the protocol forbids; no
+    // further messages are read and the connection should be closed.
+    bool protocolError() const;
 
 private:
     static std::string generateID(int len);
 
+    // Drops the bytes before readPos once nothing more can be read.
+    void compact();
+
     std::string uniqueID;
+    // Received bytes; those before readPos have been parsed.
     std::string buffer;
+    size_t readPos = 0;
+    // The message whose fragments are arriving, if any.
+    bool inMessage = false;
+    WSOpcode messageOpcode = WSOpcode::Text;
+    std::string messagePayload;
+    bool failed = false;
     // Encoded frames waiting to be sent; bytes before outPos were sent.
     std::string outbox;
     size_t outPos = 0;

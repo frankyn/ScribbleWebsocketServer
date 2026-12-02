@@ -181,8 +181,8 @@ void Channel::readFrom(Connection *conn) {
 
 // Passes complete text and binary messages to the script and answers
 // control frames, whose payloads never reach the script. Returns false once
-// the client has sent Close: the connection is then queued for removal and
-// nothing after the Close is read.
+// the client has sent Close or broken the protocol: the connection is then
+// queued for removal and nothing after that is read.
 bool Channel::dispatchMessages(Connection *conn) {
     IncomingMessage message;
     while (conn->nextMessage(message)) {
@@ -206,9 +206,16 @@ bool Channel::dispatchMessages(Connection *conn) {
             pendingRemovals.push_back(conn->getID());
             return false;
         default:
-            // Pong (answer to nothing we send) and stray continuations.
+            // Pong: an answer to nothing we send.
             break;
         }
+    }
+    if (conn->protocolError()) {
+        // Close with 1002 (protocol error), as RFC 6455 section 7.4.1 asks.
+        Log(getName() + ": protocol error from client, disconnecting");
+        conn->sendMessage(std::string("\x03\xea", 2), WSOpcode::Close);
+        pendingRemovals.push_back(conn->getID());
+        return false;
     }
     return true;
 }

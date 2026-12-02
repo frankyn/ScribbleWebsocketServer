@@ -166,113 +166,164 @@ void handshakeRejectsOtherVersions() {
     CHECK(result == -1);
 }
 
-void decodeReadsSmallUnmaskedFrame() {
-    RFC_6455 protocol;
-
-    string decoded = protocol.decode(exampleWSMessage_small);
-
-    CHECK(decoded.compare(exampleWSMessage_small_payload) == 0);
+// The same frame as a client sends it: mask bit set, a masking key after the
+// length, and the payload XORed with the key (RFC 6455 section 5.3).
+string masked(const string &frame) {
+    size_t header = 2;
+    unsigned char length = static_cast<unsigned char>(frame[1]) & 0x7F;
+    if (length == 126) {
+        header = 4;
+    } else if (length == 127) {
+        header = 10;
+    }
+    const string key("\x37\xfa\x21\x3d", 4);
+    string out = frame.substr(0, header) + key;
+    out[1] = static_cast<char>(out[1] | 0x80);
+    for (size_t i = header; i < frame.size(); ++i) {
+        out += static_cast<char>(frame[i] ^ key[(i - header) % 4]);
+    }
+    return out;
 }
 
-void encodeThenDecodeRoundTripsSmallMessage() {
-    RFC_6455 protocol;
-
-    string decoded = protocol.decode(protocol.encode(exampleWSMessage_small_payload));
-
-    CHECK(decoded.compare(exampleWSMessage_small_payload) == 0);
+// `frame` with its first byte (FIN + opcode) replaced.
+string withFirstByte(string frame, unsigned char first) {
+    frame[0] = static_cast<char>(first);
+    return frame;
 }
 
-void decodeReadsLargeMaskedFrame() {
+struct Parsed {
+    WSParse result;
+    WSFrame frame;
+    size_t consumed;
+};
+
+Parsed parse(const string &input) {
     RFC_6455 protocol;
-
-    string decoded = protocol.decode(exampleWSMessage_long);
-
-    CHECK(decoded.compare(exampleWSMessage_long_payload) == 0);
+    Parsed parsed{WSParse::Incomplete, {}, 0};
+    parsed.result = protocol.parseFrame(input, parsed.frame, parsed.consumed);
+    return parsed;
 }
 
-void encodeThenDecodeRoundTripsLargeMessage() {
-    RFC_6455 protocol;
+void parseReadsSmallMaskedFrame() {
+    string input = masked(exampleWSMessage_small);
 
-    string decoded = protocol.decode(protocol.encode(exampleWSMessage_long_payload));
+    Parsed parsed = parse(input);
 
-    CHECK(decoded.compare(exampleWSMessage_long_payload) == 0);
+    CHECK(parsed.result == WSParse::Frame);
+    CHECK(parsed.frame.fin && parsed.frame.opcode == WSOpcode::Text);
+    CHECK(parsed.frame.payload == exampleWSMessage_small_payload);
+    CHECK(parsed.consumed == input.size());
 }
 
-void firstFragmentIsIncomplete() {
-    RFC_6455 protocol;
+void parseReadsLargeMaskedFrame() {
+    Parsed parsed = parse(exampleWSMessage_long);
 
-    int complete = protocol.packetComplete(exampleWSMessage_split_1);
-
-    CHECK(complete == 0);
+    CHECK(parsed.result == WSParse::Frame);
+    CHECK(parsed.frame.payload == exampleWSMessage_long_payload);
+    CHECK(parsed.consumed == exampleWSMessage_long.size());
 }
 
-void twoNonFinalFragmentsAreIncomplete() {
+void parseRoundTripsEncodedMessages() {
     RFC_6455 protocol;
+    // 7-bit, 16-bit and 64-bit lengths.
+    for (size_t size : {size_t{5}, size_t{300}, size_t{70000}}) {
+        string payload(size, 'z');
 
-    int complete = protocol.packetComplete(exampleWSMessage_split_1 + exampleWSMessage_split_2);
+        Parsed parsed = parse(masked(protocol.encode(payload)));
 
-    CHECK(complete == 0);
+        CHECK(parsed.result == WSParse::Frame);
+        CHECK(parsed.frame.payload == payload);
+    }
 }
 
-void threeNonFinalFragmentsAreIncomplete() {
-    RFC_6455 protocol;
-    string fragments = exampleWSMessage_split_1 + exampleWSMessage_split_2 + exampleWSMessage_split_3;
+void parseReadsOnlyTheFirstFrame() {
+    string first = masked(exampleWSMessage_small);
 
-    int complete = protocol.packetComplete(fragments);
+    Parsed parsed = parse(first + masked(exampleWSMessage_small));
 
-    CHECK(complete == 0);
+    CHECK(parsed.result == WSParse::Frame);
+    CHECK(parsed.consumed == first.size());
 }
 
-void fragmentsEndingInFinalFrameAreComplete() {
-    RFC_6455 protocol;
-    string fragments = exampleWSMessage_split_1 + exampleWSMessage_split_2 +
-                       exampleWSMessage_split_3 + exampleWSMessage_split_4;
+void parseReportsFragments() {
+    Parsed first = parse(masked(exampleWSMessage_split_1));
+    Parsed last = parse(masked(withFirstByte(exampleWSMessage_split_4, 0x80)));
 
-    int complete = protocol.packetComplete(fragments);
-
-    CHECK(complete == 1);
+    CHECK(first.result == WSParse::Frame);
+    CHECK(!first.frame.fin && first.frame.opcode == WSOpcode::Text);
+    CHECK(first.frame.payload == "He");
+    CHECK(last.result == WSParse::Frame);
+    CHECK(last.frame.fin && last.frame.opcode == WSOpcode::Continuation);
+    CHECK(last.frame.payload == "o");
 }
 
-void decodeJoinsFragments() {
-    RFC_6455 protocol;
-    string fragments = exampleWSMessage_split_1 + exampleWSMessage_split_2 +
-                       exampleWSMessage_split_3 + exampleWSMessage_split_4;
+void parseReadsLongFragments() {
+    Parsed first = parse(exampleWSMessage_long_split_1);
+    Parsed last = parse(withFirstByte(exampleWSMessage_long_split_2, 0x80));
 
-    string decoded = protocol.decode(fragments);
-
-    CHECK(exampleWSMessage_split_payload.compare(decoded) == 0);
+    CHECK(first.result == WSParse::Frame && !first.frame.fin);
+    CHECK(last.result == WSParse::Frame && last.frame.fin);
+    CHECK(first.frame.payload + last.frame.payload == exampleWSMessage_long_split_payload);
 }
 
-void firstLongFragmentIsIncomplete() {
-    RFC_6455 protocol;
+void parseReadsMaskedCloseFrame() {
+    // Masked client Close carrying status 1000 (0x03e8).
+    string close = string("\x88\x82\x01\x02\x03\x04", 6) +
+                   string(1, '\x03' ^ 0x01) + string(1, '\xe8' ^ 0x02);
 
-    int complete = protocol.packetComplete(exampleWSMessage_long_split_1);
+    Parsed parsed = parse(close);
 
-    CHECK(complete == 0);
+    CHECK(parsed.result == WSParse::Frame);
+    CHECK(parsed.frame.opcode == WSOpcode::Close);
+    CHECK(parsed.frame.payload == string("\x03\xe8", 2));
 }
 
-void longFragmentsEndingInFinalFrameAreComplete() {
-    RFC_6455 protocol;
-
-    int complete = protocol.packetComplete(exampleWSMessage_long_split_1 + exampleWSMessage_long_split_2);
-
-    CHECK(complete == 1);
+void parseReadsControlFrameTypes() {
+    CHECK(parse(masked(string("\x82\x00", 2))).frame.opcode == WSOpcode::Binary);
+    CHECK(parse(masked(string("\x89\x00", 2))).frame.opcode == WSOpcode::Ping);
+    CHECK(parse(masked(string("\x8a\x00", 2))).frame.opcode == WSOpcode::Pong);
 }
 
-void decodeJoinsLongFragments() {
+void parseWaitsForWholeFrame() {
     RFC_6455 protocol;
+    string big = masked(protocol.encode(string(70000, 'z')));
 
-    string decoded = protocol.decode(exampleWSMessage_long_split_1 + exampleWSMessage_long_split_2);
-
-    CHECK(exampleWSMessage_long_split_payload.compare(decoded) == 0);
+    CHECK(parse("").result == WSParse::Incomplete);
+    CHECK(parse(string("\x81", 1)).result == WSParse::Incomplete);               // first byte only
+    CHECK(parse(string("\x81\xfe\x01", 3)).result == WSParse::Incomplete);       // partial 16-bit length
+    CHECK(parse(big.substr(0, 9)).result == WSParse::Incomplete);                // partial 64-bit length
+    CHECK(parse(string("\x81\x85\x37\xfa", 4)).result == WSParse::Incomplete);   // partial mask
+    CHECK(parse(big.substr(0, big.size() - 1)).result == WSParse::Incomplete);   // last byte missing
+    CHECK(parse(masked(exampleWSMessage_incomplete_split_1)).result == WSParse::Incomplete);
 }
 
-void truncatedFragmentIsIncomplete() {
+void parseRejectsUnmaskedFrames() {
+    CHECK(parse(exampleWSMessage_small).result == WSParse::Error);
+}
+
+void parseRejectsReservedBits() {
+    CHECK(parse(masked(withFirstByte(exampleWSMessage_small, 0xC1))).result == WSParse::Error);
+}
+
+void parseRejectsReservedOpcodes() {
+    CHECK(parse(masked(string("\x83\x00", 2))).result == WSParse::Error);
+    CHECK(parse(masked(string("\x8b\x00", 2))).result == WSParse::Error);
+}
+
+void parseRejectsFragmentedControlFrames() {
+    CHECK(parse(masked(string("\x09\x00", 2))).result == WSParse::Error);
+}
+
+void parseRejectsOversizedControlFrames() {
     RFC_6455 protocol;
 
-    int complete = protocol.packetComplete(exampleWSMessage_incomplete_split_1);
+    CHECK(parse(masked(protocol.encode(string(126, 'p'), WSOpcode::Ping))).result == WSParse::Error);
+}
 
-    CHECK(complete == 0);
+void parseRejectsLengthWithTopBitSet() {
+    string header("\x81\xff\x80\x00\x00\x00\x00\x00\x00\x01\x01\x02\x03\x04", 14);
+
+    CHECK(parse(header).result == WSParse::Error);
 }
 
 void encodeUses64BitLengthAbove65535Bytes() {
@@ -285,137 +336,12 @@ void encodeUses64BitLengthAbove65535Bytes() {
     CHECK(encoded.size() == huge.size() + 10);
 }
 
-void frameWith64BitLengthIsComplete() {
-    RFC_6455 protocol;
-    string encoded = protocol.encode(string(70000, 'z'));
-
-    int complete = protocol.packetComplete(encoded);
-
-    CHECK(complete == 1);
-}
-
-void decodeReadsFrameWith64BitLength() {
-    RFC_6455 protocol;
-    string huge(70000, 'z');
-    string encoded = protocol.encode(huge);
-
-    string decoded = protocol.decode(encoded);
-
-    CHECK(decoded == huge);
-}
-
-void frameWithOnlyFirstHeaderByteIsIncomplete() {
-    RFC_6455 protocol;
-
-    int complete = protocol.packetComplete(string("\x81", 1));
-
-    CHECK(complete == 0);
-}
-
-void frameWithPartial16BitLengthIsIncomplete() {
-    RFC_6455 protocol;
-
-    int complete = protocol.packetComplete(string("\x81\x7e\x01", 3));
-
-    CHECK(complete == 0);
-}
-
-void frameWithPartial64BitLengthIsIncomplete() {
-    RFC_6455 protocol;
-    string encoded = protocol.encode(string(70000, 'z'));
-
-    int complete = protocol.packetComplete(encoded.substr(0, 9));
-
-    CHECK(complete == 0);
-}
-
-void frameWithPartialMaskIsIncomplete() {
-    RFC_6455 protocol;
-
-    int complete = protocol.packetComplete(string("\x81\x85\x37\xfa", 4));
-
-    CHECK(complete == 0);
-}
-
-void frameMissingLastPayloadByteIsIncomplete() {
-    RFC_6455 protocol;
-    string encoded = protocol.encode(string(70000, 'z'));
-
-    int complete = protocol.packetComplete(encoded.substr(0, encoded.size() - 1));
-
-    CHECK(complete == 0);
-}
-
-void loneNonFinalFragmentHasNoRealLength() {
-    RFC_6455 protocol;
-
-    unsigned long length = protocol.packetRealLength(exampleWSMessage_split_1);
-
-    CHECK(length == 0);
-}
-
-void realLengthRunsThroughFinalFragment() {
-    RFC_6455 protocol;
-
-    unsigned long length = protocol.packetRealLength(exampleWSMessage_split_1 + exampleWSMessage_split_4);
-
-    CHECK(length == 7);
-}
-
 void encodeWritesSmallMessageAsOneTextFrame() {
     RFC_6455 protocol;
 
     string encoded = protocol.encode(exampleWSMessage_small_payload);
 
     CHECK(encoded == exampleWSMessage_small);
-}
-
-void opcodeOfTextFrameIsText() {
-    RFC_6455 protocol;
-
-    WSOpcode opcode = protocol.packetOpcode(exampleWSMessage_small);
-
-    CHECK(opcode == WSOpcode::Text);
-}
-
-void opcodeOfFragmentedMessageComesFromFirstFragment() {
-    RFC_6455 protocol;
-
-    WSOpcode opcode = protocol.packetOpcode(exampleWSMessage_split_1 + exampleWSMessage_split_4);
-
-    CHECK(opcode == WSOpcode::Text);
-}
-
-void opcodeOfBinaryFrameIsBinary() {
-    RFC_6455 protocol;
-
-    WSOpcode opcode = protocol.packetOpcode(string("\x82\x00", 2));
-
-    CHECK(opcode == WSOpcode::Binary);
-}
-
-void opcodeOfCloseFrameIsClose() {
-    RFC_6455 protocol;
-
-    WSOpcode opcode = protocol.packetOpcode(string("\x88\x82\x01\x02\x03\x04\x02\xea", 8));
-
-    CHECK(opcode == WSOpcode::Close);
-}
-
-void opcodeOfPingFrameIsPing() {
-    RFC_6455 protocol;
-
-    WSOpcode opcode = protocol.packetOpcode(string("\x89\x00", 2));
-
-    CHECK(opcode == WSOpcode::Ping);
-}
-
-void opcodeOfPongFrameIsPong() {
-    RFC_6455 protocol;
-
-    WSOpcode opcode = protocol.packetOpcode(string("\x8a\x00", 2));
-
-    CHECK(opcode == WSOpcode::Pong);
 }
 
 void encodeWritesPongFrame() {
@@ -426,28 +352,43 @@ void encodeWritesPongFrame() {
     CHECK(pong == string("\x8a\x02hi", 4));
 }
 
-void encodeThenDecodeRoundTripsPongFrame() {
+void encodeMasksClientFrames() {
     RFC_6455 protocol;
-    string pong = protocol.encode("hi", WSOpcode::Pong);
+    RFC_6455::FrameOptions client;
+    client.mask = true;
+    client.maskKey = {0x37, 0xfa, 0x21, 0x3d};
 
-    WSOpcode opcode = protocol.packetOpcode(pong);
-    string decoded = protocol.decode(pong);
+    string encoded = protocol.encode(exampleWSMessage_small_payload, WSOpcode::Text, client);
 
-    CHECK(opcode == WSOpcode::Pong);
-    CHECK(decoded == "hi");
+    // The masked example from RFC 6455 section 5.7.
+    CHECK(encoded == masked(exampleWSMessage_small));
 }
 
-void decodeReadsStatusCodeFromMaskedCloseFrame() {
+void encodeWritesNonFinalFragments() {
     RFC_6455 protocol;
-    // Masked client Close carrying status 1000 (0x03e8).
-    string close = string("\x88\x82\x01\x02\x03\x04", 6) +
-                   string(1, '\x03' ^ 0x01) + string(1, '\xe8' ^ 0x02);
+    RFC_6455::FrameOptions fragment;
+    fragment.fin = false;
+    fragment.mask = true;
 
-    int complete = protocol.packetComplete(close);
-    string decoded = protocol.decode(close);
+    Parsed parsed = parse(protocol.encode("Hel", WSOpcode::Text, fragment));
 
-    CHECK(complete == 1);
-    CHECK(decoded == string("\x03\xe8", 2));
+    CHECK(parsed.result == WSParse::Frame);
+    CHECK(!parsed.frame.fin && parsed.frame.payload == "Hel");
+}
+
+void encodedClientFramesRoundTrip() {
+    RFC_6455 protocol;
+    RFC_6455::FrameOptions client;
+    client.mask = true;
+    const size_t sizes[] = {0, 125, 126, 65535, 65536};  // each length encoding's edges
+    for (size_t size : sizes) {
+        string payload(size, 'q');
+
+        Parsed parsed = parse(protocol.encode(payload, WSOpcode::Binary, client));
+
+        CHECK(parsed.result == WSParse::Frame);
+        CHECK(parsed.frame.opcode == WSOpcode::Binary && parsed.frame.payload == payload);
+    }
 }
 
 void encodeWritesCloseFrame() {
@@ -471,38 +412,26 @@ void runProtocolTests() {
     RUN(handshakeRejectsOtherMethods);
     RUN(handshakeRejectsMissingKey);
     RUN(handshakeRejectsOtherVersions);
-    RUN(decodeReadsSmallUnmaskedFrame);
-    RUN(encodeThenDecodeRoundTripsSmallMessage);
-    RUN(decodeReadsLargeMaskedFrame);
-    RUN(encodeThenDecodeRoundTripsLargeMessage);
-    RUN(firstFragmentIsIncomplete);
-    RUN(twoNonFinalFragmentsAreIncomplete);
-    RUN(threeNonFinalFragmentsAreIncomplete);
-    RUN(fragmentsEndingInFinalFrameAreComplete);
-    RUN(decodeJoinsFragments);
-    RUN(firstLongFragmentIsIncomplete);
-    RUN(longFragmentsEndingInFinalFrameAreComplete);
-    RUN(decodeJoinsLongFragments);
-    RUN(truncatedFragmentIsIncomplete);
+    RUN(parseReadsSmallMaskedFrame);
+    RUN(parseReadsLargeMaskedFrame);
+    RUN(parseRoundTripsEncodedMessages);
+    RUN(parseReadsOnlyTheFirstFrame);
+    RUN(parseReportsFragments);
+    RUN(parseReadsLongFragments);
+    RUN(parseReadsMaskedCloseFrame);
+    RUN(parseReadsControlFrameTypes);
+    RUN(parseWaitsForWholeFrame);
+    RUN(parseRejectsUnmaskedFrames);
+    RUN(parseRejectsReservedBits);
+    RUN(parseRejectsReservedOpcodes);
+    RUN(parseRejectsFragmentedControlFrames);
+    RUN(parseRejectsOversizedControlFrames);
+    RUN(parseRejectsLengthWithTopBitSet);
     RUN(encodeUses64BitLengthAbove65535Bytes);
-    RUN(frameWith64BitLengthIsComplete);
-    RUN(decodeReadsFrameWith64BitLength);
-    RUN(frameWithOnlyFirstHeaderByteIsIncomplete);
-    RUN(frameWithPartial16BitLengthIsIncomplete);
-    RUN(frameWithPartial64BitLengthIsIncomplete);
-    RUN(frameWithPartialMaskIsIncomplete);
-    RUN(frameMissingLastPayloadByteIsIncomplete);
-    RUN(loneNonFinalFragmentHasNoRealLength);
-    RUN(realLengthRunsThroughFinalFragment);
     RUN(encodeWritesSmallMessageAsOneTextFrame);
-    RUN(opcodeOfTextFrameIsText);
-    RUN(opcodeOfFragmentedMessageComesFromFirstFragment);
-    RUN(opcodeOfBinaryFrameIsBinary);
-    RUN(opcodeOfCloseFrameIsClose);
-    RUN(opcodeOfPingFrameIsPing);
-    RUN(opcodeOfPongFrameIsPong);
     RUN(encodeWritesPongFrame);
-    RUN(encodeThenDecodeRoundTripsPongFrame);
-    RUN(decodeReadsStatusCodeFromMaskedCloseFrame);
+    RUN(encodeMasksClientFrames);
+    RUN(encodeWritesNonFinalFragments);
+    RUN(encodedClientFramesRoundTrip);
     RUN(encodeWritesCloseFrame);
 }
