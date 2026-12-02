@@ -1,16 +1,24 @@
+#include <cstdlib>
 #include "Connection.h"
 
-Connection::Connection(int desc, WSProtocol *proto) : socket(desc) {
-    protocol = proto;
-    char randstr[11];
-    gen_random(randstr, 10);
-    uniqueID = randstr;
-    buffer = "";
-
+Connection::Connection(int desc, WSProtocol *proto)
+        : uniqueID(generateID(10)), socket(desc), protocol(proto) {
 }
 
 Connection::~Connection() {
     delete protocol;
+}
+
+std::string Connection::generateID(int len) {
+    static const char alphanum[] =
+            "0123456789"
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            "abcdefghijklmnopqrstuvwxyz";
+    std::string id;
+    for (int i = 0; i < len; ++i) {
+        id += alphanum[rand() % (sizeof(alphanum) - 1)];
+    }
+    return id;
 }
 
 int Connection::getSocket() {
@@ -33,6 +41,11 @@ int Connection::send(const void *buffer, size_t len) {
     return socket.send(buffer, len);
 }
 
+int Connection::sendMessage(const std::string &message) {
+    std::string encoded = protocol->encode(message);
+    return send(encoded.c_str(), encoded.length());
+}
+
 int Connection::close() {
     return socket.close();
 }
@@ -41,32 +54,17 @@ int Connection::handshake(std::string input, WSAttributes *attributes) {
     return protocol->handshake(input, attributes);
 }
 
-std::string Connection::decode(const std::string input) {
-    return protocol->decode(input);
+void Connection::appendIncoming(const std::string &data) {
+    buffer.append(data);
 }
 
-std::string Connection::encode(const std::string input) {
-    return protocol->encode(input);
-}
-
-int Connection::appendBuffer(const std::string input) {
-    buffer.append(input);
-    return buffer.size();
-}
-
-int Connection::setBuffer(const std::string input) {
-    buffer = input;
-    return buffer.size();
-}
-
-int Connection::packetComplete(const std::string input) {
-    return protocol->packetComplete(input);
-}
-
-unsigned long Connection::packetLength(const std::string input) {
-    return protocol->packetRealLength(input);
-}
-
-const std::string Connection::getBuffer() {
-    return buffer;
+bool Connection::nextMessage(std::string &message) {
+    unsigned long msgLength = protocol->packetRealLength(buffer);
+    if (msgLength == 0 || !protocol->packetComplete(buffer)) {
+        return false;
+    }
+    std::string packet = buffer.substr(0, msgLength);
+    buffer = buffer.substr(msgLength);
+    message = protocol->decode(packet);
+    return true;
 }

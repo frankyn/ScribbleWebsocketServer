@@ -1,6 +1,6 @@
 #include "ChannelSelector.h"
 
-ChannelSelector::ChannelSelector(ConnectionsWaiting *waiting, std::map<std::string, Channel *> *masterChannelList) {
+ChannelSelector::ChannelSelector(ConnectionsWaiting *waiting, std::map<std::string, ManagedChannel *> *masterChannelList) {
     connectionsWaiting = waiting;
     channels = masterChannelList;
     status = 1;
@@ -17,7 +17,6 @@ void ChannelSelector::setStatus(int s) {
 }
 
 void ChannelSelector::Setup() {
-
 }
 
 void ChannelSelector::Execute(void *arg) {
@@ -66,7 +65,6 @@ void ChannelSelector::Execute(void *arg) {
                 }
                 Log ("Channel Selector: unable to find protocol");
             }
-
             //delete newConnection;//Protocol is freed within Connection()
             //newConnection = NULL;
             //protocol = NULL;
