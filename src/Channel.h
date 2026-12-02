@@ -40,24 +40,17 @@ public:
     std::string getName();
 
     std::string currentScript();
-
     void updateScript(const std::string &script);
-
     void addConnection(Connection *);
-
     void doBeat();
-
     int usersConnected();
-
     void start();
-
     void stop();
 
     // ChannelActions
     int broadcast(const std::string &fromID, const std::string &message);
 
     int sendTo(const std::string &connectionID, const std::string &message);
-
     void disconnect(const std::string &connectionID);
 
     // Channel information
@@ -70,15 +63,10 @@ private:
     void Setup();
 
     void Execute();
-
     void readFrom(Connection *);
-
     void dispatchMessages(Connection *);
-
     void removeConnection(const std::string &connectionID);
-
     void processPendingRemovals();
-
     void rejectConnection(Connection *);
 
     int channelID;
@@ -86,12 +74,9 @@ private:
     std::string channelDBKey;
     std::string scriptFile, scriptUpdate;
     unsigned maxConnections;
-
     int eventFD;
     std::vector<epoll_event> eventsList;
-
     ScriptEngine *logicModule;
-
     std::recursive_mutex stateLock;
     std::map<std::string, Connection *> connections;
     // Disconnects requested by scripts or detected on read. Applied by the
