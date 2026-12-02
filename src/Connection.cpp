@@ -57,8 +57,8 @@ int Connection::send(const void *buffer, size_t len) {
     return socket.send(buffer, len);
 }
 
-int Connection::sendMessage(const std::string &message) {
-    std::string encoded = protocol->encode(message);
+int Connection::sendMessage(const std::string &message, WSOpcode opcode) {
+    std::string encoded = protocol->encode(message, opcode);
     return send(encoded.c_str(), encoded.length());
 }
 
@@ -74,7 +74,11 @@ void Connection::appendIncoming(const std::string &data) {
     buffer.append(data);
 }
 
-bool Connection::nextMessage(std::string &message) {
+size_t Connection::bufferedBytes() const {
+    return buffer.size();
+}
+
+bool Connection::nextMessage(IncomingMessage &message) {
     unsigned long msgLength = protocol->packetRealLength(buffer);
     if (msgLength == 0 || !protocol->packetComplete(buffer)) {
         return false;
@@ -82,7 +86,8 @@ bool Connection::nextMessage(std::string &message) {
 
     std::string packet = buffer.substr(0, msgLength);
     buffer = buffer.substr(msgLength);
-    message = protocol->decode(packet);
+    message.opcode = protocol->packetOpcode(packet);
+    message.payload = protocol->decode(packet);
     return true;
 }
 

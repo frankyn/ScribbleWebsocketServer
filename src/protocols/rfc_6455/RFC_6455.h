@@ -24,8 +24,9 @@ public:
     unsigned long packetRealLength(const std::string &) override;
 
     int packetComplete(const std::string &input) override;
+    WSOpcode packetOpcode(const std::string &input) override;
     std::string decode(const std::string &input) override;
-    std::string encode(const std::string &input) override;
+    std::string encode(const std::string &input, WSOpcode opcode = WSOpcode::Text) override;
 
     // RFC 6455 frame helpers
     void packetLength(const std::string &input, WSPacketLength *);

@@ -7,6 +7,12 @@
 
 namespace scribble {
 
+// One complete message from a client and its type.
+struct IncomingMessage {
+    WSOpcode opcode = WSOpcode::Text;
+    std::string payload;
+};
+
 /*
     Connection:
         One client socket plus the protocol that frames its messages.
@@ -33,7 +39,7 @@ public:
     int send(const void *buffer, size_t len);
 
     // Encode a message with this connection's protocol and send it.
-    int sendMessage(const std::string &message);
+    int sendMessage(const std::string &message, WSOpcode opcode = WSOpcode::Text);
 
     int close();
     int handshake(const std::string &, WSAttributes *);
@@ -41,10 +47,13 @@ public:
     // Add bytes read from the socket to the incoming buffer.
     void appendIncoming(const std::string &data);
 
+    // Bytes received but not yet taken by nextMessage().
+    size_t bufferedBytes() const;
+
     // If the buffer holds a complete message, remove it, decode it into
     // `message` and return true. Returns false when no complete message is
-    // waiting. A decoded message can be empty (e.g. a control frame).
-    bool nextMessage(std::string &message);
+    // waiting. A decoded payload can be empty.
+    bool nextMessage(IncomingMessage &message);
 
 private:
     static std::string generateID(int len);
