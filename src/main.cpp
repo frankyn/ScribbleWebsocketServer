@@ -22,27 +22,23 @@ int main(int argc, char **args) {
         std::cerr << "Scribble: invalid or missing config/config.lua" << std::endl;
         return 1;
     }
-
     MySQL database;
     if (!database.connect(config.dbHost, config.dbUsername,
                           config.dbPassword, config.dbDatabase)) {
         std::cerr << "Scribble: unable to connect to the database" << std::endl;
         return 1;
     }
-
     DatabaseChannelSource channelSource(database);
     LuaChannelFactory channelFactory(std::vector<std::string>(1, "lualibs/json.lua"));
     ChannelRegistry registry;
     ChannelSynchronizer synchronizer(channelSource, channelFactory, registry,
                                      std::chrono::seconds(config.scriptUpdateDelay));
     RFC_6455_Factory protocols;
-
     Server server(config, registry, synchronizer, protocols);
     if (!server.start()) {
         std::cerr << "Scribble: unable to start the server" << std::endl;
         return 1;
     }
-
     ServerStatus &status = server;
     Console console(std::cin, std::cout);
     console.addCommand("connected", "connected user count", [&status](std::ostream &out) {
@@ -52,10 +48,8 @@ int main(int argc, char **args) {
         out << "Available Channels:\n" << status.availableChannels() << std::endl;
     });
     console.run();
-
     // Shutdown Listening server
     std::cout << "Scribble is shutting down." << std::endl;
     server.stop();
-
     return 0;
 }

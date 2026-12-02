@@ -69,7 +69,6 @@ bool Connection::nextMessage(std::string &message) {
     if (msgLength == 0 || !protocol->packetComplete(buffer)) {
         return false;
     }
-
     std::string packet = buffer.substr(0, msgLength);
     buffer = buffer.substr(msgLength);
     message = protocol->decode(packet);

@@ -31,11 +31,9 @@ void ChannelSelector::Execute() {
 void ChannelSelector::handle(int desc) {
     Log("Channel Selector: new connection");
     Connection *connection = new Connection(desc, protocols.create());
-
     Log("Channel Selector: waiting for handshake");
     char buffer[1024];
     int bytes = connection->recv(buffer, sizeof(buffer));
-
     Log("Channel Selector: handshake checking");
     if (bytes > 0) {
         Log("Channel Selector: handshake received");
@@ -51,7 +49,6 @@ void ChannelSelector::handle(int desc) {
             Log("Channel Selector: unable to find protocol");
         }
     }
-
     connection->close();
     delete connection;  // Protocol is freed within ~Connection()
 }
