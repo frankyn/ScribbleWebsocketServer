@@ -6,10 +6,33 @@ its version.
 
 ## Unreleased
 
+Nothing yet.
+
+## v2.0.0
+
 Changes since v1.2.0. The server's core was rewritten in this period, so
 read **Behaviour changes** before upgrading.
 
 ### Behaviour changes
+- The opening handshake is checked against RFC 6455: a `GET` over HTTP/1.1
+  or later, `Upgrade: websocket`, `Connection: upgrade`, version 13 and a
+  key are required, header names are case-insensitive, and a query string
+  is ignored when picking the channel. Other requests get
+  `400 Bad Request` (#55).
+- Client frames must be masked and use no reserved bits or opcodes, and
+  control frames must be short and unfragmented. A client that breaks these
+  rules is sent Close `1002` and disconnected (#58).
+- A full channel refuses new clients with `503 Service Unavailable` before
+  upgrading; a client turned away after upgrading gets Close `1013` (#56).
+- A connection that sends no complete handshake within the timeout is
+  closed, however slowly it sends (#54).
+- A connection that reuses an ID already in its channel is refused instead
+  of replacing the first one (#53).
+- A client that stops reading is disconnected once 16 MB of messages are
+  waiting for it, instead of stalling its channel (#59).
+- Heartbeats and channel syncs run on their own thread every
+  `beat_interval_ms` (optional, default 1000), so they no longer depend on
+  new connections arriving (#51).
 - Requests for a channel that doesn't exist are refused with `404 Not Found`
   before the connection is upgraded (#27).
 - A client whose unfinished message grows past 16 MB is disconnected (#26).
@@ -18,6 +41,12 @@ read **Behaviour changes** before upgrading.
 - Building needs a C++20 compiler (GCC 10 or later) (#20).
 
 ### Fixes
+- Sending to clients no longer blocks the channel's thread (#59).
+- A channel script with a syntax or runtime error no longer stops the
+  server: the channel is retried on the next sync, and a failed reload keeps
+  the previous script (#57).
+- `log` and `disconnectUser` read the right Lua argument when a script
+  passes more than one (#52).
 - RFC 6455 framing: 64-bit payload lengths, FIN handling, bounds checks and
   large frames (#21).
 - The read path drains edge-triggered sockets, the opening handshake has a

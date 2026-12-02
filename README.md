@@ -111,3 +111,15 @@ Interfaces live in `ChannelInterfaces.h`, `protocols/WSProtocol.h`,
 - [`examples/chat`](examples/chat): a browser chat client with a one-click
   self-test, for testing the server end to end.
 
+
+# Contributing
+
+- Branch each change from `master` and open one pull request for it. Pull
+  requests are squash-merged, so each lands as a single commit on `master`.
+- To pick up later changes on `master`, rebase your branch onto it instead of
+  merging `master` in.
+- When a change depends on another open pull request, wait for that one to
+  merge and then rebase, rather than stacking branches and merging fixes up
+  the stack.
+- Add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) for any
+  change users or operators would notice.
