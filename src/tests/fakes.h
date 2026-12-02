@@ -118,6 +118,9 @@ public:
 
     void call(const std::string &function, const SLArg &args) override;
 
+    // Number of calls to `function`.
+    size_t count(const std::string &function);
+
     // Payloads of the onMessage calls, in order.
     std::vector<std::string> messages();
 

@@ -68,6 +68,17 @@ void RecordingScript::call(const std::string &function, const SLArg &args) {
     calls.push_back(line);
 }
 
+size_t RecordingScript::count(const std::string &function) {
+    std::lock_guard<std::mutex> guard(lock);
+    size_t n = 0;
+    for (const std::string &line : calls) {
+        if (line == function || line.starts_with(function + "|")) {
+            ++n;
+        }
+    }
+    return n;
+}
+
 std::vector<std::string> RecordingScript::messages() {
     std::lock_guard<std::mutex> guard(lock);
     std::vector<std::string> out;

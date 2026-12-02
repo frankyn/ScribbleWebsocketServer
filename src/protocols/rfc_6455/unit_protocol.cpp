@@ -275,6 +275,102 @@ void realLengthRunsThroughFinalFragment() {
     assert(length == 7);
 }
 
+void encodeWritesSmallMessageAsOneTextFrame() {
+    RFC_6455 protocol;
+
+    string encoded = protocol.encode(exampleWSMessage_small_payload);
+
+    assert(encoded == exampleWSMessage_small);
+}
+
+void opcodeOfTextFrameIsText() {
+    RFC_6455 protocol;
+
+    WSOpcode opcode = protocol.packetOpcode(exampleWSMessage_small);
+
+    assert(opcode == WSOpcode::Text);
+}
+
+void opcodeOfFragmentedMessageComesFromFirstFragment() {
+    RFC_6455 protocol;
+
+    WSOpcode opcode = protocol.packetOpcode(exampleWSMessage_split_1 + exampleWSMessage_split_4);
+
+    assert(opcode == WSOpcode::Text);
+}
+
+void opcodeOfBinaryFrameIsBinary() {
+    RFC_6455 protocol;
+
+    WSOpcode opcode = protocol.packetOpcode(string("\x82\x00", 2));
+
+    assert(opcode == WSOpcode::Binary);
+}
+
+void opcodeOfCloseFrameIsClose() {
+    RFC_6455 protocol;
+
+    WSOpcode opcode = protocol.packetOpcode(string("\x88\x82\x01\x02\x03\x04\x02\xea", 8));
+
+    assert(opcode == WSOpcode::Close);
+}
+
+void opcodeOfPingFrameIsPing() {
+    RFC_6455 protocol;
+
+    WSOpcode opcode = protocol.packetOpcode(string("\x89\x00", 2));
+
+    assert(opcode == WSOpcode::Ping);
+}
+
+void opcodeOfPongFrameIsPong() {
+    RFC_6455 protocol;
+
+    WSOpcode opcode = protocol.packetOpcode(string("\x8a\x00", 2));
+
+    assert(opcode == WSOpcode::Pong);
+}
+
+void encodeWritesPongFrame() {
+    RFC_6455 protocol;
+
+    string pong = protocol.encode("hi", WSOpcode::Pong);
+
+    assert(pong == string("\x8a\x02hi", 4));
+}
+
+void encodeThenDecodeRoundTripsPongFrame() {
+    RFC_6455 protocol;
+    string pong = protocol.encode("hi", WSOpcode::Pong);
+
+    WSOpcode opcode = protocol.packetOpcode(pong);
+    string decoded = protocol.decode(pong);
+
+    assert(opcode == WSOpcode::Pong);
+    assert(decoded == "hi");
+}
+
+void decodeReadsStatusCodeFromMaskedCloseFrame() {
+    RFC_6455 protocol;
+    // Masked client Close carrying status 1000 (0x03e8).
+    string close = string("\x88\x82\x01\x02\x03\x04", 6) +
+                   string(1, '\x03' ^ 0x01) + string(1, '\xe8' ^ 0x02);
+
+    int complete = protocol.packetComplete(close);
+    string decoded = protocol.decode(close);
+
+    assert(complete == 1);
+    assert(decoded == string("\x03\xe8", 2));
+}
+
+void encodeWritesCloseFrame() {
+    RFC_6455 protocol;
+
+    string close = protocol.encode(string("\x03\xe8", 2), WSOpcode::Close);
+
+    assert(close == string("\x88\x02\x03\xe8", 4));
+}
+
 int main() {
     RUN(handshakeAcceptsVersion13Request);
     RUN(handshakeReadsChannelFromPath);
@@ -302,6 +398,17 @@ int main() {
     RUN(frameMissingLastPayloadByteIsIncomplete);
     RUN(loneNonFinalFragmentHasNoRealLength);
     RUN(realLengthRunsThroughFinalFragment);
+    RUN(encodeWritesSmallMessageAsOneTextFrame);
+    RUN(opcodeOfTextFrameIsText);
+    RUN(opcodeOfFragmentedMessageComesFromFirstFragment);
+    RUN(opcodeOfBinaryFrameIsBinary);
+    RUN(opcodeOfCloseFrameIsClose);
+    RUN(opcodeOfPingFrameIsPing);
+    RUN(opcodeOfPongFrameIsPong);
+    RUN(encodeWritesPongFrame);
+    RUN(encodeThenDecodeRoundTripsPongFrame);
+    RUN(decodeReadsStatusCodeFromMaskedCloseFrame);
+    RUN(encodeWritesCloseFrame);
     cout << "All protocol tests passed" << endl;
     return 0;
 }

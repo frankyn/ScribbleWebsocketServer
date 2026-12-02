@@ -78,6 +78,15 @@ int RFC_6455::packetFragmented(const std::string &input) {
 }
 
 /*
+        Opcode of the first frame: the type of the whole message, since
+        continuation frames carry opcode 0.
+*/
+WSOpcode RFC_6455::packetOpcode(const std::string &input) {
+    if (input.empty()) return WSOpcode::Continuation;
+    return static_cast<WSOpcode>(static_cast<unsigned char>(input[0]) & 0x0F);
+}
+
+/*
         Check if the packet is complete.
 */
 
@@ -239,11 +248,11 @@ std::string RFC_6455::decode(const std::string &input) {
     return decodedInput;
 }
 
-std::string RFC_6455::encode(const std::string &input) {
+std::string RFC_6455::encode(const std::string &input, WSOpcode opcode) {
     std::string encodedInput;
     unsigned long len = input.length();
-    // FIN + text frame; server frames are never masked.
-    encodedInput += static_cast<char>(0x81);
+    // FIN + opcode; server frames are never masked.
+    encodedInput += static_cast<char>(0x80 | static_cast<unsigned char>(opcode));
     if (len <= 125) {
         encodedInput += static_cast<char>(len);
     } else if (len <= 65535) {

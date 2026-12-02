@@ -117,6 +117,18 @@ void Channel::readFrom(Connection *conn) {
         if (buffer_len > 0) {
             // Add incoming data for Connection to its own personal buffer.
             conn->appendIncoming(std::string(buffer, buffer_len));
+            if (conn->bufferedBytes() > maxBufferedBytes) {
+                // Deliver complete messages first: only a message still
+                // arriving counts towards the limit.
+                if (!dispatchMessages(conn)) {
+                    return;
+                }
+                if (conn->bufferedBytes() > maxBufferedBytes) {
+                    Log(getName() + ": message over the 16 MB limit, disconnecting user");
+                    pendingRemovals.push_back(conn->getID());
+                    return;
+                }
+            }
             continue;
         }
         if (buffer_len < 0 && errno == EINTR) {
@@ -127,24 +139,47 @@ void Channel::readFrom(Connection *conn) {
         }
         // 0: orderly shutdown by the client; other errors: connection lost.
         Log("User disconnected");
-        dispatchMessages(conn);  // deliver anything that arrived first
-        pendingRemovals.push_back(conn->getID());
+        // Deliver anything that arrived first; a Close queues the removal.
+        if (dispatchMessages(conn)) {
+            pendingRemovals.push_back(conn->getID());
+        }
         return;
     }
     dispatchMessages(conn);
 }
 
-void Channel::dispatchMessages(Connection *conn) {
-    std::string message;
+// Passes complete text and binary messages to the script and answers
+// control frames, whose payloads never reach the script. Returns false once
+// the client has sent Close: the connection is then queued for removal and
+// nothing after the Close is read.
+bool Channel::dispatchMessages(Connection *conn) {
+    IncomingMessage message;
     while (conn->nextMessage(message)) {
-        if (!message.empty()) {
-            // pass decoded message to logicModule script
-            SLArg args;
-            args.push_back(conn->getID());
-            args.push_back(message);
-            logicModule->call("onMessage", args);
+        switch (message.opcode) {
+        case WSOpcode::Text:
+        case WSOpcode::Binary:
+            if (!message.payload.empty()) {
+                SLArg args;
+                args.push_back(conn->getID());
+                args.push_back(message.payload);
+                logicModule->call("onMessage", args);
+            }
+            break;
+        case WSOpcode::Ping:
+            conn->sendMessage(message.payload, WSOpcode::Pong);
+            break;
+        case WSOpcode::Close:
+            // Echo the status code, as RFC 6455 section 5.5.1 requires, then
+            // close; the removal runs onDisconnect.
+            conn->sendMessage(message.payload.substr(0, 2), WSOpcode::Close);
+            pendingRemovals.push_back(conn->getID());
+            return false;
+        default:
+            // Pong (answer to nothing we send) and stray continuations.
+            break;
         }
     }
+    return true;
 }
 
 void Channel::doBeat() {
