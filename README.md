@@ -49,6 +49,16 @@ console:
 	quit - exit program
 ```
 
+# Continuous integration
+
+Each pull request runs two GitHub Actions workflows, so a failure shows
+which kind of test broke:
+
+| Workflow | File | Runs |
+|---|---|---|
+| Unit tests | `.github/workflows/unit-tests.yml` | `unit_core`, the RFC 6455, script loader and MySQL unit tests |
+| End-to-end tests | `.github/workflows/e2e.yml` | builds the server, then `tests/e2e.py` and the browser self-test against it |
+
 # End-to-end tests
 
 `tests/e2e.py` checks a running server over real sockets, using only the

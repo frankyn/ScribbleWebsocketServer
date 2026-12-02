@@ -39,7 +39,8 @@ It opens the page in headless Chrome, prints each check, and exits non-zero
 if any fail. It needs Node 22+ and Chrome or Chromium (set `CHROME_PATH` if
 it isn't found), and no npm packages. The `End-to-end tests` GitHub Actions
 workflow (`.github/workflows/e2e.yml`) runs it on every pull request against
-a freshly built server, after the unit tests and `tests/e2e.py`.
+a freshly built server, after `tests/e2e.py`. Unit tests run separately, in
+the `Unit tests` workflow (`.github/workflows/unit-tests.yml`).
 
 ## What the self-test checks
 
