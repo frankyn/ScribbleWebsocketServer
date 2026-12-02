@@ -585,6 +585,58 @@ void selectorAnswersUnknownChannelWith404() {
     ::close(fds[1]);
 }
 
+void selectorAnswersFullChannelWith503() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    directory.room = false;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+    std::string response = readAll(fds[1]);
+
+    CHECK(response.find("HTTP/1.1 503 Service Unavailable") == 0);
+    CHECK(response.find("101") == std::string::npos);
+    CHECK(directory.routed.empty());
+    ::close(fds[1]);
+}
+
+void registryHasRoomOnlyInChannelsThatAreNotFull() {
+    ChannelRegistry registry;
+    auto open = std::make_unique<FakeChannel>(ChannelRecord{1, "Open", "open", ""});
+    auto full = std::make_unique<FakeChannel>(ChannelRecord{2, "Full", "full", ""});
+    full->full = true;
+    registry.add("open", std::move(open));
+    registry.add("full", std::move(full));
+
+    CHECK(registry.hasRoom("open"));
+    CHECK(!registry.hasRoom("full"));
+    CHECK(!registry.hasRoom("missing"));
+}
+
+void channelClosesConnectionsOverTheLimit() {
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, std::make_unique<RecordingScript>(), 1);
+    channel.start();
+    int first[2], second[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, first) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, second) == 0);
+    channel.addConnection(std::make_unique<Connection>(first[0], std::make_unique<RFC_6455>()));
+    CHECK(channel.isFull());
+
+    channel.addConnection(std::make_unique<Connection>(second[0], std::make_unique<RFC_6455>()));
+
+    CHECK(channel.usersConnected() == 1);
+    // Close frame with status 1013 (Try Again Later).
+    CHECK(readBytes(second[1], 4).substr(0, 4) == std::string("\x88\x11\x03\xf5", 4));
+    ::close(first[1]);
+    ::close(second[1]);
+    channel.stop();
+}
+
 void selectorClosesUnknownChannelWithoutRouting() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -946,6 +998,9 @@ int main() {
     RUN(selectorAnswersHandshakeWithSwitchingProtocols);
     RUN(selectorAnswersUnknownChannelWith404);
     RUN(selectorClosesUnknownChannelWithoutRouting);
+    RUN(selectorAnswersFullChannelWith503);
+    RUN(registryHasRoomOnlyInChannelsThatAreNotFull);
+    RUN(channelClosesConnectionsOverTheLimit);
     RUN(selectorRoutesNothingWhenDirectoryRejects);
     RUN(selectorClosesUnroutableConnections);
     RUN(selectorTimesOutSilentClients);
