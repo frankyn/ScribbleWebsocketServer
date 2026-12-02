@@ -31,9 +31,7 @@ public:
     bool route(const std::string &channel, Connection *connection);
 
     void beatAll();
-
     void stopAll();
-
     int usersConnected();
 
     // Channel display names, one per line.
@@ -43,11 +41,9 @@ public:
 
 private:
     ChannelRegistry(const ChannelRegistry &);
-
     ChannelRegistry &operator=(const ChannelRegistry &);
 
     typedef std::map<std::string, ManagedChannel *> ChannelMap;
-
     std::mutex lock;
     ChannelMap channels;
 };
