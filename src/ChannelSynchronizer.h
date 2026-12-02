@@ -17,8 +17,8 @@ class ChannelSynchronizer {
 public:
     using Clock = std::chrono::steady_clock;
 
-    ChannelSynchronizer(ChannelSource &source, ChannelFactory &factory,
-                        ChannelRegistry &registry, std::chrono::seconds interval);
+    ChannelSynchronizer(ChannelSource &channelSource, ChannelFactory &channelFactory,
+                        ChannelRegistry &channelRegistry, std::chrono::seconds syncInterval);
 
     // Sync now. Returns false if the source could not be read.
     bool sync();

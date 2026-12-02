@@ -35,7 +35,7 @@ Todo:
 class Channel : public ThreadClass, public ManagedChannel, public ChannelActions {
 public:
     Channel(const ChannelRecord &record, std::unique_ptr<ScriptEngine> script,
-            unsigned maxConnections = 1000);
+            unsigned connectionLimit = 1000);
 
     ~Channel() override;
 

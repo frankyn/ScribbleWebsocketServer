@@ -1,6 +1,7 @@
 CXX = g++
 # Threads use std::jthread (C++20); GCC still needs -pthread to link it.
-CXXFLAGS = -Wall -g -std=c++20 -pthread
+WARNINGS = -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Wconversion -Wsign-conversion
+CXXFLAGS = $(WARNINGS) -g -std=c++20 -pthread
 LDLIBS = -pthread -llua5.1 -lmysqlclient
 EXECUTABLE = Scribble
 
@@ -16,6 +17,11 @@ CORE = Connection.cpp ConnectionQueue.cpp Channel.cc ChannelRegistry.cpp \
 
 SOURCES = main.cpp $(CORE) $(COMMON) $(PROTOCOL) $(SCRIPTING) $(STORAGE)
 OBJECTS = $(addsuffix .o,$(basename $(SOURCES)))
+
+# The vendored SHA-1 and base64 code is kept as published; only its
+# narrowing conversions are exempt from the warnings above.
+VENDORED = protocols/rfc_6455/sha1/sha1.o protocols/rfc_6455/base64/base64.o
+$(VENDORED): WARNINGS += -Wno-conversion -Wno-sign-conversion
 
 # Unit tests that need no database or network.
 TEST_SOURCES = tests/unit_core.cpp Connection.cpp ConnectionQueue.cpp Channel.cc \
