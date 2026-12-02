@@ -1,4 +1,5 @@
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -33,8 +34,7 @@ Todo:
 */
 class Channel : public ThreadClass, public ManagedChannel, public ChannelActions {
 public:
-    // Takes ownership of `script`.
-    Channel(const ChannelRecord &record, ScriptEngine *script,
+    Channel(const ChannelRecord &record, std::unique_ptr<ScriptEngine> script,
             unsigned maxConnections = 1000);
 
     ~Channel() override;
@@ -44,7 +44,7 @@ public:
 
     std::string currentScript() override;
     void updateScript(const std::string &script) override;
-    void addConnection(Connection *) override;
+    void addConnection(std::unique_ptr<Connection> connection) override;
     void doBeat() override;
     int usersConnected() override;
     void start() override;
@@ -70,7 +70,7 @@ private:
     bool dispatchMessages(Connection *);
     void removeConnection(const std::string &connectionID);
     void processPendingRemovals();
-    void rejectConnection(Connection *);
+    void rejectConnection(std::unique_ptr<Connection> connection);
 
     int channelID;
     std::string name;
@@ -81,9 +81,9 @@ private:
     static constexpr size_t maxBufferedBytes = size_t{16} * 1024 * 1024;
     int eventFD;
     std::vector<epoll_event> eventsList;
-    ScriptEngine *logicModule;
+    std::unique_ptr<ScriptEngine> logicModule;
     std::recursive_mutex stateLock;
-    std::map<std::string, Connection *> connections;
+    std::map<std::string, std::unique_ptr<Connection>> connections;
     // Disconnects requested by scripts or detected on read. Applied by the
     // channel thread after each batch of events, never mid-iteration.
     std::vector<std::string> pendingRemovals;

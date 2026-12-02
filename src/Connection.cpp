@@ -1,15 +1,14 @@
 #include <random>
+#include <utility>
 #include "Connection.h"
 
 namespace scribble {
 
-Connection::Connection(int desc, WSProtocol *proto)
-        : uniqueID(generateID(10)), socket(desc), protocol(proto) {
+Connection::Connection(int desc, std::unique_ptr<WSProtocol> proto)
+        : uniqueID(generateID(10)), socket(desc), protocol(std::move(proto)) {
 }
 
-Connection::~Connection() {
-    delete protocol;
-}
+Connection::~Connection() = default;
 
 std::string Connection::generateID(int len) {
     static const char alphanum[] =

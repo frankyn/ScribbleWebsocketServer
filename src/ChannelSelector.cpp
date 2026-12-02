@@ -1,4 +1,5 @@
 #include <cerrno>
+#include <memory>
 #include "ChannelSelector.h"
 #include "Connection.h"
 
@@ -65,7 +66,7 @@ void ChannelSelector::Execute() {
 
 void ChannelSelector::handle(int desc) {
     Log("Channel Selector: new connection");
-    Connection *connection = new Connection(desc, protocols.create());
+    auto connection = std::make_unique<Connection>(desc, protocols.create());
 
     Log("Channel Selector: waiting for handshake");
     // A client that connects and never sends must not hold this thread.
@@ -94,7 +95,6 @@ void ChannelSelector::handle(int desc) {
     }
 
     connection->close();
-    delete connection;  // Protocol is freed within ~Connection()
 }
 
 }  // namespace scribble

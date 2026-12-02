@@ -11,6 +11,7 @@
 #include <chrono>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -103,19 +104,13 @@ public:
     explicit FakeChannel(ChannelRecord record)
             : record(std::move(record)) {}
 
-    ~FakeChannel() override {
-        for (auto & connection : connections) {
-            delete connection;
-        }
-    }
-
     std::string getName() override { return record.name; }
 
     std::string currentScript() override { return pendingScript.empty() ? record.script : pendingScript; }
 
     void updateScript(const std::string &script) override { pendingScript = script; }
 
-    void addConnection(Connection *connection) override { connections.push_back(connection); }
+    void addConnection(std::unique_ptr<Connection> connection) override { connections.push_back(std::move(connection)); }
 
     void doBeat() override { ++beats; }
 
@@ -127,16 +122,16 @@ public:
 
     ChannelRecord record;
     std::string pendingScript;
-    std::vector<Connection *> connections;
+    std::vector<std::unique_ptr<Connection>> connections;
     bool started{false}, stopped{false};
     int beats{0};
 };
 
 class FakeChannelFactory : public ChannelFactory {
 public:
-    ManagedChannel *create(const ChannelRecord &record) override {
-        FakeChannel *channel = new FakeChannel(record);
-        created.push_back(channel);
+    std::unique_ptr<ManagedChannel> create(const ChannelRecord &record) override {
+        auto channel = std::make_unique<FakeChannel>(record);
+        created.push_back(channel.get());
         return channel;
     }
 
@@ -169,27 +164,21 @@ class FakeDirectory : public ChannelDirectory {
 public:
     FakeDirectory()  = default;
 
-    ~FakeDirectory() override {
-        for (auto & i : routed) {
-            delete i.second;
-        }
-    }
-
     bool exists(const std::string &) override {
         return known;
     }
 
-    bool route(const std::string &channel, Connection *connection) override {
+    bool route(const std::string &channel, std::unique_ptr<Connection> &connection) override {
         if (!accept) {
             return false;
         }
-        routed.emplace_back(channel, connection);
+        routed.emplace_back(channel, std::move(connection));
         return true;
     }
 
     bool known{true};   // what exists() reports
     bool accept{true};  // whether route() succeeds
-    std::vector<std::pair<std::string, Connection *> > routed;
+    std::vector<std::pair<std::string, std::unique_ptr<Connection>>> routed;
 };
 
 // ---- Helpers -------------------------------------------------------------
@@ -238,7 +227,7 @@ ChannelSynchronizer::Clock::time_point at(int seconds) {
 
 class ThrowingChannelFactory : public ChannelFactory {
 public:
-    ManagedChannel *create(const ChannelRecord &) override {
+    std::unique_ptr<ManagedChannel> create(const ChannelRecord &) override {
         throw std::runtime_error("no epoll for you");
     }
 };
@@ -309,7 +298,7 @@ void connectionQueueWakesWaitingConsumer() {
 void connectionBuffersPartialMessages() {
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    Connection connection(fds[0], new RFC_6455());
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
 
     IncomingMessage message;
     connection.appendIncoming("\x81\x05Hel");  // frame cut short
@@ -340,7 +329,7 @@ void connectionBuffersPartialMessages() {
 void connectionSendMessageEncodes() {
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    Connection connection(fds[0], new RFC_6455());
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
 
     connection.sendMessage("Hello");
     CHECK(readAll(fds[1]) == "\x81\x05Hello");
@@ -353,7 +342,7 @@ void connectionCloseIsIdempotent() {
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     {
-        Connection connection(fds[0], new RFC_6455());
+        Connection connection(fds[0], std::make_unique<RFC_6455>());
         connection.close();
         // The destructor must not close fds[0] again (it may be reused).
     }
@@ -363,18 +352,21 @@ void connectionCloseIsIdempotent() {
 void registryRoutesToKnownChannelsOnly() {
     ChannelRegistry registry;
     ChannelRecord record = {1, "Chat", "chat", "-- lua"};
-    FakeChannel *chat = new FakeChannel(record);
-    CHECK(registry.add("chat", chat));
-    CHECK(!registry.add("chat", new FakeChannel(record)));  // duplicate is deleted
+    auto owned = std::make_unique<FakeChannel>(record);
+    FakeChannel *chat = owned.get();
+    CHECK(registry.add("chat", std::move(owned)));
+    CHECK(!registry.add("chat", std::make_unique<FakeChannel>(record)));  // duplicate is destroyed
 
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    Connection *connection = new Connection(fds[0], new RFC_6455());
+    auto connection = std::make_unique<Connection>(fds[0], std::make_unique<RFC_6455>());
 
     CHECK(!registry.exists("missing"));
     CHECK(registry.exists("chat"));
     CHECK(!registry.route("missing", connection));
+    CHECK(connection != nullptr);  // still the caller's
     CHECK(registry.route("chat", connection));  // ownership moves to channel
+    CHECK(connection == nullptr);
     CHECK(chat->usersConnected() == 1);
     CHECK(registry.usersConnected() == 1);
     CHECK(registry.names() == "Chat\n");
@@ -550,7 +542,7 @@ void selectorReadsHandshakeSplitAcrossPackets() {
 void sendToClosedPeerReturnsError() {
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    Connection connection(fds[0], new RFC_6455());
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
     ::close(fds[1]);
 
     // Without MSG_NOSIGNAL this raises SIGPIPE and ends the process.
@@ -558,14 +550,15 @@ void sendToClosedPeerReturnsError() {
 }
 
 void channelReadsWholeBurstFromOneEvent() {
-    RecordingScript *script = new RecordingScript();  // owned by the channel
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
     ChannelRecord record = {1, "Chat", "chat", "-- script"};
-    Channel channel(record, script);
+    Channel channel(record, std::move(owned));
     channel.start();
 
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    channel.addConnection(new Connection(fds[0], new RFC_6455()));
+    channel.addConnection(std::make_unique<Connection>(fds[0], std::make_unique<RFC_6455>()));
 
     // Three 5000-byte messages in one write: well over one 4 KB read, and
     // edge-triggered epoll reports the data only once.
@@ -596,14 +589,15 @@ void channelReadsWholeBurstFromOneEvent() {
 }
 
 void channelAnswersControlFrames() {
-    RecordingScript *script = new RecordingScript();  // owned by the channel
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
     ChannelRecord record = {1, "Chat", "chat", "-- script"};
-    Channel channel(record, script);
+    Channel channel(record, std::move(owned));
     channel.start();
 
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    channel.addConnection(new Connection(fds[0], new RFC_6455()));
+    channel.addConnection(std::make_unique<Connection>(fds[0], std::make_unique<RFC_6455>()));
     RFC_6455 codec;
 
     // Ping is answered with a Pong carrying the same payload.
@@ -634,14 +628,15 @@ void channelAnswersControlFrames() {
 }
 
 void channelDisconnectsOversizedMessage() {
-    RecordingScript *script = new RecordingScript();  // owned by the channel
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
     ChannelRecord record = {1, "Chat", "chat", "-- script"};
-    Channel channel(record, script);
+    Channel channel(record, std::move(owned));
     channel.start();
 
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    channel.addConnection(new Connection(fds[0], new RFC_6455()));
+    channel.addConnection(std::make_unique<Connection>(fds[0], std::make_unique<RFC_6455>()));
 
     // A frame header announcing 32 MB, then data until the server gives up.
     std::string header("\x81\x7f\x00\x00\x00\x00\x02\x00\x00\x00", 10);
@@ -665,9 +660,9 @@ void selectorThreadStopsPromptly() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
     FakeDirectory directory;
-    ChannelSelector *selector = new ChannelSelector(queue, protocols, directory);
+    auto selector = std::make_unique<ChannelSelector>(queue, protocols, directory);
     selector->Start();
-    delete selector;  // must not hang waiting for a connection
+    selector.reset();  // must not hang waiting for a connection
 }
 
 void consoleRunsRegisteredCommands() {

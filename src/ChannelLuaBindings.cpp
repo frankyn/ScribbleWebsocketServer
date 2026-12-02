@@ -1,3 +1,4 @@
+#include <memory>
 #include "ChannelLuaBindings.h"
 #include "Channel.h"
 
@@ -46,14 +47,16 @@ LuaChannelFactory::LuaChannelFactory(const std::vector<std::string> &libraries)
         : libraries(libraries) {
 }
 
-ManagedChannel *LuaChannelFactory::create(const ChannelRecord &record) {
-    ScriptLoader *script = new ScriptLoader();
-    for (const auto & librarie : libraries) {
-        script->loadLib(librarie);
+std::unique_ptr<ManagedChannel> LuaChannelFactory::create(const ChannelRecord &record) {
+    auto script = std::make_unique<ScriptLoader>();
+    for (const auto &library : libraries) {
+        script->loadLib(library);
     }
 
-    Channel *channel = new Channel(record, script);
-    ChannelLuaBindings::install(*script, channel);
+    // The bindings keep non-owning pointers: the channel owns the script.
+    ScriptLoader &lua = *script;
+    auto channel = std::make_unique<Channel>(record, std::move(script));
+    ChannelLuaBindings::install(lua, channel.get());
     return channel;
 }
 
