@@ -5,6 +5,8 @@
 
 #include "MySQL.h"
 
+using namespace scribble;
+
 int main() {
     /* Get ENV variables (single-threaded, before any other work) */
     const char *test_host = std::getenv("TEST_HOST");  // NOLINT(concurrency-mt-unsafe)

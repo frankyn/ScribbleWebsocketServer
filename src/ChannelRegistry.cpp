@@ -1,5 +1,7 @@
 #include "ChannelRegistry.h"
 
+namespace scribble {
+
 using Guard = std::lock_guard<std::mutex>;
 
 ChannelRegistry::ChannelRegistry() = default;
@@ -73,3 +75,5 @@ size_t ChannelRegistry::size() {
     Guard guard(lock);
     return channels.size();
 }
+
+}  // namespace scribble

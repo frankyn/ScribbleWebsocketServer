@@ -6,6 +6,8 @@
 #include <string>
 #include "ChannelInterfaces.h"
 
+namespace scribble {
+
 /*
     ChannelRegistry:
         Owns the running channels, keyed by channel key. Thread-safe: the
@@ -15,9 +17,7 @@
 class ChannelRegistry : public ChannelDirectory {
 public:
     ChannelRegistry();
-
     ChannelRegistry(const ChannelRegistry &) = delete;
-
     ChannelRegistry &operator=(const ChannelRegistry &) = delete;
 
     // Stops and deletes every channel.
@@ -45,9 +45,10 @@ public:
 
 private:
     using ChannelMap = std::map<std::string, ManagedChannel *>;
-
     std::mutex lock;
     ChannelMap channels;
 };
+
+}  // namespace scribble
 
 #endif

@@ -5,6 +5,8 @@
 #ifndef CONNECTION_HEADER
 #define CONNECTION_HEADER
 
+namespace scribble {
+
 /*
     Connection:
         One client socket plus the protocol that frames its messages.
@@ -15,11 +17,8 @@ class Connection {
 public:
     Connection(int, WSProtocol *);
     ~Connection();
-
     Connection(const Connection &) = delete;
-
     Connection &operator=(const Connection &) = delete;
-
     int getSocket();
     std::string getSocket_str();
     std::string getID();
@@ -37,7 +36,6 @@ public:
     int sendMessage(const std::string &message);
 
     int close();
-
     int handshake(const std::string &, WSAttributes *);
 
     // Add bytes read from the socket to the incoming buffer.
@@ -56,5 +54,7 @@ private:
     TCPClient socket;
     WSProtocol *protocol;
 };
+
+}  // namespace scribble
 
 #endif

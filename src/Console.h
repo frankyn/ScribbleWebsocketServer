@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+namespace scribble {
+
 /*
     Console:
         Reads commands from an input stream and runs the matching handler.
@@ -15,7 +17,6 @@
 class Console {
 public:
     using Handler = std::function<void (std::ostream &)>;
-
     Console(std::istream &in, std::ostream &out);
     void addCommand(const std::string &name, const std::string &description,
                     Handler handler);
@@ -39,5 +40,7 @@ private:
     std::ostream &out;
     std::vector<Command> commands;
 };
+
+}  // namespace scribble
 
 #endif

@@ -1,5 +1,7 @@
 #include "ScriptLoader.h"
 
+namespace scribble {
+
 ScriptLoader::ScriptLoader() {
     luaL_openlibs(m_state);
 }
@@ -112,3 +114,5 @@ int ScriptLoader::getValue_int(const std::string &key) {
     }
     return static_cast<int>(lua_tonumber(m_state, -1));
 }
+
+}  // namespace scribble

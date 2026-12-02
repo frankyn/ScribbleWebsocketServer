@@ -4,6 +4,8 @@
 #include "./scriptloader/ScriptLoader.h"
 #include "ChannelInterfaces.h"
 
+namespace scribble {
+
 /*
     ChannelLuaBindings:
         Exposes ChannelActions to a Lua script as global functions:
@@ -35,11 +37,12 @@ private:
 class LuaChannelFactory : public ChannelFactory {
 public:
     explicit LuaChannelFactory(const std::vector<std::string> &libraries);
-
     ManagedChannel *create(const ChannelRecord &record) override;
 
 private:
     std::vector<std::string> libraries;
 };
+
+}  // namespace scribble
 
 #endif

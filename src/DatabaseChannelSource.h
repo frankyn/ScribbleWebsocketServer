@@ -4,6 +4,8 @@
 #include "./mysql/Database.h"
 #include "ChannelInterfaces.h"
 
+namespace scribble {
+
 /*
     DatabaseChannelSource:
         Reads channel definitions from the `apps` table
@@ -12,11 +14,12 @@
 class DatabaseChannelSource : public ChannelSource {
 public:
     explicit DatabaseChannelSource(Database &db);
-
     bool loadAll(std::vector<ChannelRecord> &records) override;
 
 private:
     Database &db;
 };
+
+}  // namespace scribble
 
 #endif

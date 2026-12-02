@@ -10,6 +10,9 @@
 
 #ifndef CHANNEL_HEADER
 #define CHANNEL_HEADER
+
+namespace scribble {
+
 /*
 
 Channel:
@@ -40,24 +43,17 @@ public:
     std::string getName() override;
 
     std::string currentScript() override;
-
     void updateScript(const std::string &script) override;
-
     void addConnection(Connection *) override;
-
     void doBeat() override;
-
     int usersConnected() override;
-
     void start() override;
-
     void stop() override;
 
     // ChannelActions
     int broadcast(const std::string &fromID, const std::string &message) override;
 
     int sendTo(const std::string &connectionID, const std::string &message) override;
-
     void disconnect(const std::string &connectionID) override;
 
     // Channel information
@@ -70,7 +66,6 @@ private:
     void Setup() override;
 
     void Execute() override;
-
     void readFrom(Connection *);
     void dispatchMessages(Connection *);
     void removeConnection(const std::string &connectionID);
@@ -91,5 +86,7 @@ private:
     // channel thread after each batch of events, never mid-iteration.
     std::vector<std::string> pendingRemovals;
 };
+
+}  // namespace scribble
 
 #endif

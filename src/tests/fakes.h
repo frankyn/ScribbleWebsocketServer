@@ -17,6 +17,8 @@
 #include "../common/ThreadClass.h"
 #include "../scriptloader/ScriptEngine.h"
 
+namespace scribble {
+
 class MemoryLogSink : public LogSink {
 public:
     void write(const LogString &line) override { lines.push_back(line); }
@@ -123,5 +125,7 @@ private:
     std::mutex lock;
     std::vector<std::string> calls;
 };
+
+}  // namespace scribble
 
 #endif

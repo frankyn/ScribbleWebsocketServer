@@ -1,5 +1,7 @@
 #include "TCPListener.h"
 
+namespace scribble {
+
 TCPListener::TCPListener()  {
     tcpSocket();
 }
@@ -57,3 +59,5 @@ bool TCPListener::listen(int queue) {
 int TCPListener::accept() {
     return ::accept(socketDesc, &tempInfo, &tempLen);
 }
+
+}  // namespace scribble

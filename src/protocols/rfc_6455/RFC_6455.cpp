@@ -1,5 +1,7 @@
 #include "RFC_6455.h"
 
+namespace scribble {
+
 RFC_6455::RFC_6455() = default;
 
 RFC_6455::~RFC_6455() = default;
@@ -258,3 +260,5 @@ std::string RFC_6455::encode(const std::string &input) {
     encodedInput += input;
     return encodedInput;
 }
+
+}  // namespace scribble

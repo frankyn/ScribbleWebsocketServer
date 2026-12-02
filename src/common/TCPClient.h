@@ -3,6 +3,8 @@
 #ifndef TCP_CLIENT_HEADER
 #define TCP_CLIENT_HEADER
 
+namespace scribble {
+
 class TCPClient : public SocketClass {
 public:
     TCPClient();
@@ -16,5 +18,7 @@ public:
 private:
     bool isConnected;
 };
+
+}  // namespace scribble
 
 #endif

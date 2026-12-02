@@ -12,6 +12,8 @@
 #include "ConnectionQueue.h"
 #include "ServerConfig.h"
 
+namespace scribble {
+
 /*
     ServerStatus:
         Read-only view of the server used by the console.
@@ -19,7 +21,6 @@
 class ServerStatus {
 public:
     virtual ~ServerStatus() = default;
-
     virtual int usersConnected() = 0;
     virtual std::string availableChannels() = 0;
 };
@@ -53,7 +54,6 @@ public:
 
 private:
     void Setup() override;
-
     void Execute() override;
 
     ServerConfig config;
@@ -64,5 +64,7 @@ private:
     std::vector<ChannelSelector *> selectors;
     TCPListener listenerSocket;
 };
+
+}  // namespace scribble
 
 #endif

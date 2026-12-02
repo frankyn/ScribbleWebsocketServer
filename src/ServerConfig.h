@@ -3,6 +3,8 @@
 
 #include <string>
 
+namespace scribble {
+
 /*
     ServerConfig:
         Settings read from config/config.lua (see config.lua.example).
@@ -22,5 +24,7 @@ struct ServerConfig {
 // Reads the `config` table from a Lua file. Returns false if a required
 // number is missing.
 bool loadServerConfig(const std::string &path, ServerConfig &config);
+
+}  // namespace scribble
 
 #endif

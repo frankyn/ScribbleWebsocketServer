@@ -2,6 +2,8 @@
 #include <fstream>
 #include <utility>
 
+namespace scribble {
+
 FileLogSink::FileLogSink(std::string path) : path(std::move(path)) {
 }
 
@@ -29,3 +31,5 @@ void Logger::print(const LogString &output) {
     std::lock_guard<std::mutex> guard(lock);
     sink->write(output);
 }
+
+}  // namespace scribble

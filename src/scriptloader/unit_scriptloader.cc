@@ -3,6 +3,8 @@
 #include <string>
 #include "ScriptLoader.h"
 
+using namespace scribble;
+
 int test(lua_State *state) {
     std::string str = lua_tostring(state, -1);
     std::cout << "LUA ARG: " << str << std::endl;

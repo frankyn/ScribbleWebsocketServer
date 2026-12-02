@@ -12,6 +12,8 @@
 #include "Server.h"
 #include "ServerConfig.h"
 
+using namespace scribble;
+
 /*
     Composition root: the only place that picks concrete implementations
     (MySQL, Lua, RFC 6455) and wires them together.

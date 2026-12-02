@@ -1,6 +1,8 @@
 #include "ServerConfig.h"
 #include "./scriptloader/ScriptLoader.h"
 
+namespace scribble {
+
 bool loadServerConfig(const std::string &path, ServerConfig &config) {
     ScriptLoader lua;
     lua.load(path);
@@ -16,3 +18,5 @@ bool loadServerConfig(const std::string &path, ServerConfig &config) {
     return config.connectionQueue >= 0 && config.channelSelectors > 0 &&
            config.scriptUpdateDelay >= 0 && config.port > 0;
 }
+
+}  // namespace scribble

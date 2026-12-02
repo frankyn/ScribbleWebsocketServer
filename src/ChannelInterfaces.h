@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+namespace scribble {
+
 class Connection;
 
 /*
@@ -49,7 +51,6 @@ public:
 class ManagedChannel {
 public:
     virtual ~ManagedChannel() = default;
-
     virtual std::string getName() = 0;
     virtual std::string currentScript() = 0;
 
@@ -71,7 +72,6 @@ public:
 class ChannelFactory {
 public:
     virtual ~ChannelFactory() = default;
-
     virtual ManagedChannel *create(const ChannelRecord &record) = 0;
 };
 
@@ -84,5 +84,7 @@ public:
     // (caller keeps ownership) if no such channel exists.
     virtual bool route(const std::string &channel, Connection *connection) = 0;
 };
+
+}  // namespace scribble
 
 #endif

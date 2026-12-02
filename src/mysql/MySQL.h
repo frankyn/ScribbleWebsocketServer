@@ -8,6 +8,8 @@
 #ifndef MYSQL_HEADER
 #define MYSQL_HEADER
 
+namespace scribble {
+
 class MySQL : public Database {
 public:
     MySQL();
@@ -30,5 +32,7 @@ private:
     MYSQL_FIELD *field;
     std::vector <std::vector<std::string>> tableResults;
 };
+
+}  // namespace scribble
 
 #endif

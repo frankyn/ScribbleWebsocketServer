@@ -6,6 +6,8 @@
 #include "ChannelInterfaces.h"
 #include "ChannelRegistry.h"
 
+namespace scribble {
+
 /*
     ChannelSynchronizer:
         Keeps the registry in step with the channel source: starts channels
@@ -31,5 +33,7 @@ private:
     std::chrono::seconds interval;
     std::optional<Clock::time_point> lastSync;
 };
+
+}  // namespace scribble
 
 #endif

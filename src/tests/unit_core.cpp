@@ -33,6 +33,8 @@
 #include "../protocols/rfc_6455/RFC_6455.h"
 #include "fakes.h"
 
+using namespace scribble;
+
 // Like assert(), but always evaluated: test expressions have side effects
 // and must still run in NDEBUG builds.
 #define CHECK(cond)                                                           \

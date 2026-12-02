@@ -2,6 +2,8 @@
 #include "ChannelSynchronizer.h"
 #include "./common/Logger.h"
 
+namespace scribble {
+
 ChannelSynchronizer::ChannelSynchronizer(ChannelSource &source,
                                          ChannelFactory &factory,
                                          ChannelRegistry &registry,
@@ -48,3 +50,5 @@ bool ChannelSynchronizer::sync() {
     }
     return true;
 }
+
+}  // namespace scribble

@@ -6,6 +6,8 @@
 
 #include "../Connection.h"
 
+namespace scribble {
+
 FakeChannel::~FakeChannel() {
     for (auto & connection : connections) {
         delete connection;
@@ -76,3 +78,5 @@ std::vector<std::string> RecordingScript::messages() {
     }
     return out;
 }
+
+}  // namespace scribble

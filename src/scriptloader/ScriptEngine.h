@@ -4,6 +4,8 @@
 #include <list>
 #include <string>
 
+namespace scribble {
+
 using SLArg = std::list<std::string>;
 
 /*
@@ -19,5 +21,7 @@ public:
     virtual void call(const std::string &function) = 0;
     virtual void call(const std::string &function, const SLArg &args) = 0;
 };
+
+}  // namespace scribble
 
 #endif

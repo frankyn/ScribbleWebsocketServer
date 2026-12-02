@@ -5,6 +5,7 @@
 #include "RFC_6455.h"
 
 using namespace std;
+using namespace scribble;
 
 #define RUN(test) do { test(); cout << "PASS " #test << endl; } while (0)
 
