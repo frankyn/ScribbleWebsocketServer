@@ -17,13 +17,9 @@
 class Database {
 public:
     virtual ~Database() = default;
-
     virtual int query(const std::string &) = 0;
-
     virtual int exec(const std::string &) = 0;
-
     virtual int hasNext() = 0;
-
     virtual std::vector<std::string> next() = 0;
 };
 
