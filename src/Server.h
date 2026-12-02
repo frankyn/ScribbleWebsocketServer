@@ -1,0 +1,67 @@
+#ifndef SERVER_HEADER
+#define SERVER_HEADER
+
+#include <string>
+#include <vector>
+#include "./common/TCPListener.h"
+#include "./common/ThreadClass.h"
+#include "./protocols/WSProtocol.h"
+#include "ChannelRegistry.h"
+#include "ChannelSelector.h"
+#include "ChannelSynchronizer.h"
+#include "ConnectionQueue.h"
+#include "ServerConfig.h"
+
+/*
+    ServerStatus:
+        Read-only view of the server used by the console.
+*/
+class ServerStatus {
+public:
+    virtual ~ServerStatus() {}
+
+    virtual int usersConnected() = 0;
+    virtual std::string availableChannels() = 0;
+};
+
+/*
+    Server:
+        Accepts TCP connections and queues them for the channel selectors.
+        Between accepts it syncs channels and sends each channel a beat.
+
+        Collaborators are passed in; main() decides which implementations
+        to use.
+*/
+class Server : public ThreadClass, public ServerStatus {
+public:
+    Server(const ServerConfig &config, ChannelRegistry &registry,
+           ChannelSynchronizer &synchronizer, WSProtocolFactory &protocols);
+
+    ~Server();
+
+    // Loads channels, starts the selectors and begins listening.
+    // Returns false if the server could not start.
+    bool start();
+
+    // Stops accepting, then stops selectors and channels.
+    void stop();
+
+    // ServerStatus
+    int usersConnected();
+
+    std::string availableChannels();
+
+private:
+    void Setup();
+    void Execute(void *);
+
+    ServerConfig config;
+    ChannelRegistry &registry;
+    ChannelSynchronizer &synchronizer;
+    WSProtocolFactory &protocols;
+    ConnectionQueue queue;
+    std::vector<ChannelSelector *> selectors;
+    TCPListener listenerSocket;
+};
+
+#endif

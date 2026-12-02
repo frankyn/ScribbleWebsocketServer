@@ -1,34 +1,37 @@
-#include <iostream>
-#include <string>
-#include <map>
-#include "./common/Logger.h"
-#include "./common/SocketClass.h"
 #include "./common/ThreadClass.h"
 #include "./protocols/WSProtocol.h"
-#include "./protocols/rfc_6455/RFC_6455.h"
-#include "Connection.h"
-#include "ConnectionsWaiting.h"
-#include "Channel.h"
+#include "ChannelInterfaces.h"
+#include "ConnectionQueue.h"
 
 #ifndef CHANNEL_SELECTOR_HEADER
 #define CHANNEL_SELECTOR_HEADER
 
 /*
-	Will read in protocol handshakes and then place client in the correct Channel Thread
+	ChannelSelector:
+		Takes accepted sockets from the queue, performs the protocol handshake
+		and hands the connection to the channel named in the request.
+
+		The protocol and the channel lookup are injected, so new protocol
+		versions or routing rules do not require changes here.
 */
 
 class ChannelSelector : public ThreadClass {
 public:
-    ChannelSelector(ConnectionsWaiting *, std::map<std::string, ManagedChannel *> *);
+    ChannelSelector(ConnectionQueue &queue, WSProtocolFactory &protocols,
+                    ChannelDirectory &channels);
+
     ~ChannelSelector();
-    void Setup();
-    void Execute(void *);
-    void setStatus(int);
+
+    // Handshake one accepted socket and route it. Public for testing.
+    void handle(int desc);
 
 private:
-    int status;
-    std::map<std::string, ManagedChannel *> *channels;
-    ConnectionsWaiting *connectionsWaiting;
+    void Setup();
+    void Execute(void *);
+
+    ConnectionQueue &queue;
+    WSProtocolFactory &protocols;
+    ChannelDirectory &channels;
 };
 
 #endif

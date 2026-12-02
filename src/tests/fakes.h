@@ -7,6 +7,7 @@
 #define FAKES_HEADER
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../ChannelInterfaces.h"
@@ -65,6 +66,19 @@ public:
 
     std::vector<ChannelRecord> records;
     bool available;
+};
+
+class FakeDirectory : public ChannelDirectory {
+public:
+    FakeDirectory() : accept(true) {}
+
+    ~FakeDirectory();
+    bool route(const std::string &channel, Connection *connection);
+
+    // route() result: true hands the connection over and records it in
+    // `routed`; tests set it false to act as a directory with no such channel.
+    bool accept;
+    std::vector<std::pair<std::string, Connection *> > routed;
 };
 
 #endif
