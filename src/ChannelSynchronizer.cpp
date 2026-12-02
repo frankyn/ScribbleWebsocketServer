@@ -24,16 +24,13 @@ bool ChannelSynchronizer::sync() {
     if (!lastSync) {
         lastSync = Clock::now();
     }
-
     std::vector<ChannelRecord> records;
     if (!source.loadAll(records)) {
         Log("Listener: unable to load channels");
         return false;
     }
-
     for (const ChannelRecord &record : records) {
         ManagedChannel *existing = registry.find(record.channel);
-
         if (existing) {
             if (existing->currentScript() != record.script) {
                 Log("Listener: Update was found for " + record.channel);
@@ -41,7 +38,6 @@ bool ChannelSynchronizer::sync() {
             }
             continue;
         }
-
         std::unique_ptr<ManagedChannel> channel;
         try {
             channel = factory.create(record);

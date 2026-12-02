@@ -52,7 +52,6 @@ std::unique_ptr<ManagedChannel> LuaChannelFactory::create(const ChannelRecord &r
     for (const auto &library : libraries) {
         script->loadLib(library);
     }
-
     // The bindings keep non-owning pointers: the channel owns the script.
     ScriptLoader &lua = *script;
     auto channel = std::make_unique<Channel>(record, std::move(script));

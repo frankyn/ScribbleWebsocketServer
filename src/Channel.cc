@@ -80,7 +80,6 @@ void Channel::Setup() {
 
 void Channel::Execute() {
     Log("Channel " + this->name + " ready...");
-
     while (!StopRequested()) {
         int eventsOccuring = epoll_wait(eventFD, eventsList.data(), static_cast<int>(eventsList.size()), 30);
         if (eventsOccuring == -1) {
@@ -90,7 +89,6 @@ void Channel::Execute() {
             Log("Channel " + this->name + " stopped: epoll_wait failed: " + errnoMessage());
             return;
         }
-
         // Removals requested from onBeat/onConnect are also applied here
         // when no file descriptor became ready.
         StateGuard guard(stateLock);
@@ -107,7 +105,6 @@ void Channel::readFrom(Connection *conn) {
                   conn->getID()) != pendingRemovals.end()) {
         return;
     }
-
     // Sockets are registered edge-triggered: epoll reports new data once,
     // so read until the socket would block or everything after this event
     // would wait for the client's next send.
@@ -145,7 +142,6 @@ void Channel::readFrom(Connection *conn) {
         }
         return;
     }
-
     dispatchMessages(conn);
 }
 
@@ -191,7 +187,6 @@ void Channel::doBeat() {
         logicModule->loadText(this->scriptFile);
         Log("Channel: Reloaded script");
     }
-
     /*
       Giving LUA Module onBeat method will give it life more
       often without giving a user the commanding control.
@@ -217,7 +212,6 @@ int Channel::sendTo(const std::string &connectionID, const std::string &message)
     if (conn != connections.end()) {
         conn->second->sendMessage(message);
     }
-
     return 1;
 }
 
@@ -240,18 +234,15 @@ void Channel::addConnection(std::unique_ptr<Connection> conn) {
         rejectConnection(std::move(conn));
         return;
     }
-
     // epoll keeps a non-owning pointer; the map below owns the connection.
     epoll_event ev{};
     ev.events = EPOLLIN | EPOLLET;
     ev.data.ptr = conn.get();
-
     if (epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev) == -1) {
         Log(getName() + ": unable to watch connection: " + errnoMessage());
         conn->close();
         return;
     }
-
     const std::string id = conn->getID();
     connections.emplace(id, std::move(conn));
     SLArg args;
@@ -276,10 +267,8 @@ void Channel::removeConnection(const std::string &uid) {
     if (it == connections.end()) {
         return;
     }
-
     std::unique_ptr<Connection> conn = std::move(it->second);
     connections.erase(it);
-
     SLArg args;
     args.push_back(uid);
     logicModule->call("onDisconnect", args);
