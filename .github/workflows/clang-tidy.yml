@@ -1,0 +1,35 @@
+name: clang-tidy
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clang-tidy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clang-tidy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-tidy g++ make pkg-config liblua5.1-0-dev libmysqlclient-dev
+
+      - name: clang-tidy version
+        run: clang-tidy --version
+
+      # .clang-tidy leaves WarningsAsErrors empty so local runs only warn;
+      # here every finding fails the job.
+      - name: Run clang-tidy
+        run: make -C src tidy TIDY_FLAGS='--warnings-as-errors=*'
