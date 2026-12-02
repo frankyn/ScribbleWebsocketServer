@@ -1,0 +1,21 @@
+#ifndef DATABASE_CHANNEL_SOURCE_HEADER
+#define DATABASE_CHANNEL_SOURCE_HEADER
+
+#include "./mysql/Database.h"
+#include "ChannelInterfaces.h"
+
+/*
+    DatabaseChannelSource:
+        Reads channel definitions from the `apps` table
+        (id, name, channel, script). See config/scribble.sql.
+*/
+class DatabaseChannelSource : public ChannelSource {
+public:
+    explicit DatabaseChannelSource(Database &db);
+    bool loadAll(std::vector<ChannelRecord> &records);
+
+private:
+    Database &db;
+};
+
+#endif
