@@ -234,17 +234,26 @@ void Channel::addConnection(std::unique_ptr<Connection> conn) {
         rejectConnection(std::move(conn));
         return;
     }
-    // epoll keeps a non-owning pointer; the map below owns the connection.
-    epoll_event ev{};
-    ev.events = EPOLLIN | EPOLLET;
-    ev.data.ptr = conn.get();
-    if (epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev) == -1) {
-        Log(getName() + ": unable to watch connection: " + errnoMessage());
+    // The map owns the connection; epoll keeps a non-owning pointer, so the
+    // connection must be in the map before epoll can report it.
+    const std::string id = conn->getID();
+    Connection *watched = conn.get();
+    // try_emplace leaves `conn` untouched when the ID is already taken.
+    auto [entry, added] = connections.try_emplace(id, std::move(conn));
+    if (!added) {
+        Log(getName() + ": connection ID " + id + " already in use, disconnecting");
         conn->close();
         return;
     }
-    const std::string id = conn->getID();
-    connections.emplace(id, std::move(conn));
+    epoll_event ev{};
+    ev.events = EPOLLIN | EPOLLET;
+    ev.data.ptr = watched;
+    if (epoll_ctl(eventFD, EPOLL_CTL_ADD, watched->getSocket(), &ev) == -1) {
+        Log(getName() + ": unable to watch connection: " + errnoMessage());
+        watched->close();
+        connections.erase(entry);
+        return;
+    }
     SLArg args;
     args.push_back(id);
     logicModule->call("onConnect", args);

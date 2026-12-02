@@ -5,7 +5,11 @@
 namespace scribble {
 
 Connection::Connection(int desc, std::unique_ptr<WSProtocol> proto)
-        : uniqueID(generateID(10)), socket(desc), protocol(std::move(proto)) {
+        : Connection(desc, std::move(proto), generateID(10)) {
+}
+
+Connection::Connection(int desc, std::unique_ptr<WSProtocol> proto, std::string id)
+        : uniqueID(std::move(id)), socket(desc), protocol(std::move(proto)) {
 }
 
 Connection::~Connection() = default;
