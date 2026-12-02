@@ -17,22 +17,15 @@
 class SocketClass {
 public:
     SocketClass();
-
     virtual ~SocketClass();
-
     int close();
-
     int getSocket();
-
     std::string getSocket_str();
-
     void setNonBlocking(int);
-
     void setTimeout(int, int, int);
 
 protected:
     int tcpSocket();
-
     int tcpSocket(int, int);
 
     //void udpSocket ( );

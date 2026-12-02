@@ -16,29 +16,20 @@
 class ThreadClass {
 public:
     ThreadClass();
-
     virtual ~ThreadClass();
-
     int Start(void *arg = NULL);
-
     void Wait();
-
     void RequestStop();
-
     bool StopRequested() const;
-
     bool IsRunning() const;
 
 protected:
     virtual void Setup() = 0;
-
     virtual void Execute(void *) = 0;
 
 private:
     static void *EntryPoint(void *);
-
     ThreadClass(const ThreadClass &);
-
     ThreadClass &operator=(const ThreadClass &);
 
     pthread_t threadID;
