@@ -27,7 +27,6 @@ bool MySQL::connect(const std::string &host, const std::string &username,
         isOpenDB = true;
         return true;
     }
-
     return false;
 }
 
@@ -49,18 +48,14 @@ int MySQL::update(const std::string &q) {
 
 int MySQL::query(const std::string &q) {
     affectedRows = 0;
-
     log("QUERY:" + q);
-
     if (mysql_query(&connectionID, q.c_str()) == 0) {
         log("Query OK.");
-
         result = mysql_store_result(&connectionID);
         //Result is good
         if (result) {
             unsigned int num_fields, i;
             MYSQL_ROW row;
-
             num_fields = mysql_num_fields(result);
             while ((row = mysql_fetch_row(result))) {
                 std::vector <std::string> val;
@@ -70,7 +65,6 @@ int MySQL::query(const std::string &q) {
                 tableResults.push_back(val);
             }
             mysql_free_result(result);
-
         } else {
             if (mysql_field_count(&connectionID) == 0) {
                 // query does not return data
@@ -91,10 +85,8 @@ std::vector <std::string> MySQL::next() {
     if (tableResults.empty()) {
         return returnVal;
     }
-
     returnVal = tableResults.front();
     tableResults.erase(tableResults.begin());
-
     return returnVal;
 }
 

@@ -51,7 +51,6 @@ ManagedChannel *LuaChannelFactory::create(const ChannelRecord &record) {
     for (const auto & librarie : libraries) {
         script->loadLib(librarie);
     }
-
     Channel *channel = new Channel(record, script);
     ChannelLuaBindings::install(*script, channel);
     return channel;
