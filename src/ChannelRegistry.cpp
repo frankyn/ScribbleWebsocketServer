@@ -30,6 +30,10 @@ ManagedChannel *ChannelRegistry::find(const std::string &key) {
     return it == channels.end() ? NULL : it->second;
 }
 
+bool ChannelRegistry::exists(const std::string &channel) {
+    return find(channel) != nullptr;
+}
+
 bool ChannelRegistry::route(const std::string &channel, Connection *connection) {
     ManagedChannel *target = find(channel);
     if (!target) {
