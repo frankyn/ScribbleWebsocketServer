@@ -28,7 +28,6 @@ int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
     if (response->version != "13") return -1;
     /*Grab Channel Name*/
     response->channel = between(input, "GET /", " HTTP/1.1");
-
     /*Create Server Response*/
     const std::string GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     std::string handshake = "HTTP/1.1 101 Switching Protocols\r\n";
@@ -38,7 +37,6 @@ int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
     std::string clientKey = between(input, "Sec-WebSocket-Key: ", "\r\n");
     if (clientKey.empty()) return -1;
     std::string inputKey = clientKey + GUID;
-
     unsigned digest[5];
     unsigned char longDigest[20];
     SHA1 sha1;
@@ -48,18 +46,15 @@ int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
         std::cout << "Sha1: Error ocurred creating the digest" << std::endl;
         return -1;
     }
-
     for (int i = 0, j = 0; i < 5; i++) {
         longDigest[j++] = (digest[i] & 0xFF000000) >> 24;
         longDigest[j++] = (digest[i] & 0x00FF0000) >> 16;
         longDigest[j++] = (digest[i] & 0x0000FF00) >> 8;
         longDigest[j++] = (digest[i] & 0xFF);
     }
-
     response->response = handshake;
     response->response += base64_encode(longDigest, 20);
     response->response += "\r\n\r\n";
-
     return 0;
 }
 
@@ -69,7 +64,6 @@ int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
 int RFC_6455::hasMask(const std::string &input) {
     if (input.empty()) return 0;
     const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
-
     return (inputBytes[1] & 0x80);
 }
 
@@ -80,7 +74,6 @@ int RFC_6455::hasMask(const std::string &input) {
 int RFC_6455::packetFragmented(const std::string &input) {
     if (input.empty()) return 0;
     const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
-
     return !(inputBytes[0] & 0x80);
 }
 
@@ -106,7 +99,6 @@ int RFC_6455::packetComplete(const std::string &input) {
     if (len != 0 && len <= input.size()) {
         completed = 1;
     }
-
     return completed;
 }
 
@@ -144,7 +136,6 @@ void RFC_6455::packetLength(const std::string &input, WSPacketLength *pcktLen) {
     pcktLen->length = 0;
     pcktLen->payloadOffset = 0;
     pcktLen->packetLen = 0;
-
     if (input.empty()) {
         return;
     }
@@ -176,7 +167,6 @@ void RFC_6455::packetLength(const std::string &input, WSPacketLength *pcktLen) {
     const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
     unsigned long length = inputBytes[1] & 0x7F;
     unsigned payloadOffset = 2;
-
     if (length == 126) {
         //126 - 16-bit length in bytes 2-3
         if (input.size() < 4) return;
@@ -193,7 +183,6 @@ void RFC_6455::packetLength(const std::string &input, WSPacketLength *pcktLen) {
         if (length > (1UL << 62)) return;
         payloadOffset = 10;
     }
-
     unsigned maskBytes = hasMask(input) ? 4 : 0;
     if (input.size() < payloadOffset + maskBytes) {
         return;
@@ -205,29 +194,21 @@ void RFC_6455::packetLength(const std::string &input, WSPacketLength *pcktLen) {
 
 std::string RFC_6455::decode(const std::string &input) {
     std::string decodedInput = "";
-
     /*
-
        A single-frame unmasked text message
-
      0x81 0x05 0x48 0x65 0x6c 0x6c 0x6f (contains "Hello")
-
     A single-frame masked text message
-
      0x81 0x85 0x37 0xfa 0x21 0x3d 0x7f 0x9f 0x4d 0x51 0x58
      (contains "Hello")
-
     */
     //If packet isn't complete fail decoding.
     if (!packetComplete(input)) return decodedInput;
     std::string unknownPacket = input;
-
     do {
         //std::cout << "LOOP" << std::endl;
         const char *inputBytes = unknownPacket.c_str();
         WSPacketLength pcktLen;
         packetLength(unknownPacket, &pcktLen);
-
         //std::cout << "STARTING DECODING" << std::endl;
         //std::cout << "INPUT LENGTH: " << input.size() << std::endl;
         //std::cout << "LENGTH: " << pcktLen.packetLen << std::endl;
@@ -269,12 +250,9 @@ std::string RFC_6455::decode(const std::string &input) {
 
 std::string RFC_6455::encode(const std::string &input, WSOpcode opcode) {
     std::string encodedInput;
-
     unsigned long len = input.length();
-
     // FIN + opcode; server frames are never masked.
     encodedInput += static_cast<char>(0x80 | static_cast<unsigned char>(opcode));
-
     if (len <= 125) {
         encodedInput += static_cast<char>(len);
     } else if (len <= 65535) {
@@ -288,9 +266,7 @@ std::string RFC_6455::encode(const std::string &input, WSOpcode opcode) {
             encodedInput += static_cast<char>(len >> shift);
         }
     }
-
     encodedInput += input;
-
     return encodedInput;
 }
 

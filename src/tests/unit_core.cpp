@@ -9,6 +9,8 @@
 #include <atomic>
 #include <cstdlib>
 #include <chrono>
+#include <fcntl.h>
+#include <functional>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -20,7 +22,6 @@
 #include <utility>
 #include <vector>
 
-#include <mutex>
 #include "../Channel.h"
 #include "../ChannelInterfaces.h"
 #include "../ChannelRegistry.h"
@@ -30,6 +31,7 @@
 #include "../ConnectionQueue.h"
 #include "../Console.h"
 #include "../protocols/rfc_6455/RFC_6455.h"
+#include "fakes.h"
 
 using namespace scribble;
 
@@ -43,149 +45,6 @@ using namespace scribble;
             std::abort();                                                     \
         }                                                                     \
     } while (0)
-
-// ---- Fakes ---------------------------------------------------------------
-
-// Records the events a Channel sends to its script. Called from the
-// channel thread and read from the test thread, so it locks.
-class RecordingScript : public ScriptEngine {
-public:
-    int loadText(const std::string &) override { return 0; }
-
-    void call(const std::string &function) override { call(function, SLArg()); }
-
-    void call(const std::string &function, const SLArg &args) override {
-        std::lock_guard<std::mutex> guard(lock);
-        std::string line = function;
-        for (const std::string &arg : args) {
-            line += "|" + arg;
-        }
-        calls.push_back(line);
-    }
-
-    // Number of calls to `function`.
-    size_t count(const std::string &function) {
-        std::lock_guard<std::mutex> guard(lock);
-        size_t n = 0;
-        for (const std::string &line : calls) {
-            if (line == function || line.starts_with(function + "|")) {
-                ++n;
-            }
-        }
-        return n;
-    }
-
-    std::vector<std::string> messages() {
-        std::lock_guard<std::mutex> guard(lock);
-        std::vector<std::string> out;
-        for (const std::string &line : calls) {
-            if (line.starts_with("onMessage|")) {
-                out.push_back(line.substr(line.find('|', 10) + 1));
-            }
-        }
-        return out;
-    }
-
-private:
-    std::mutex lock;
-    std::vector<std::string> calls;
-};
-
-class MemoryLogSink : public LogSink {
-public:
-    void write(const LogString &line) override { lines.push_back(line); }
-
-    std::vector<LogString> lines;
-};
-
-class FakeChannel : public ManagedChannel {
-public:
-    explicit FakeChannel(ChannelRecord record)
-            : record(std::move(record)) {}
-
-    ~FakeChannel() override {
-        for (auto & connection : connections) {
-            delete connection;
-        }
-    }
-
-    std::string getName() override { return record.name; }
-
-    std::string currentScript() override { return pendingScript.empty() ? record.script : pendingScript; }
-
-    void updateScript(const std::string &script) override { pendingScript = script; }
-
-    void addConnection(Connection *connection) override { connections.push_back(connection); }
-
-    void doBeat() override { ++beats; }
-
-    int usersConnected() override { return static_cast<int>(connections.size()); }
-
-    void start() override { started = true; }
-
-    void stop() override { stopped = true; }
-
-    ChannelRecord record;
-    std::string pendingScript;
-    std::vector<Connection *> connections;
-    bool started{false}, stopped{false};
-    int beats{0};
-};
-
-class FakeChannelFactory : public ChannelFactory {
-public:
-    ManagedChannel *create(const ChannelRecord &record) override {
-        FakeChannel *channel = new FakeChannel(record);
-        created.push_back(channel);
-        return channel;
-    }
-
-    std::vector<FakeChannel *> created;  // owned by the registry
-};
-
-class FakeChannelSource : public ChannelSource {
-public:
-    FakeChannelSource()  = default;
-
-    bool loadAll(std::vector<ChannelRecord> &out) override {
-        if (!available) {
-            return false;
-        }
-        out = records;
-        return true;
-    }
-
-    void put(int id, const std::string &name, const std::string &channel,
-             const std::string &script) {
-        ChannelRecord record = {id, name, channel, script};
-        records.push_back(record);
-    }
-
-    std::vector<ChannelRecord> records;
-    bool available{true};
-};
-
-class FakeDirectory : public ChannelDirectory {
-public:
-    FakeDirectory()  = default;
-
-    ~FakeDirectory() override {
-        for (auto & i : routed) {
-            delete i.second;
-        }
-    }
-
-    bool route(const std::string &channel, Connection *connection) override {
-        if (!accept) {
-            return false;
-        }
-        routed.emplace_back(channel, connection);
-        return true;
-    }
-
-    bool accept{true};
-    std::vector<std::pair<std::string, Connection *> > routed;
-};
 
 // ---- Helpers -------------------------------------------------------------
 
@@ -229,55 +88,73 @@ bool waitFor(Predicate done) {
 ChannelSynchronizer::Clock::time_point at(int seconds) {
     return ChannelSynchronizer::Clock::time_point(std::chrono::seconds(seconds));
 }
-}  // namespace
 
-class ThrowingChannelFactory : public ChannelFactory {
-public:
-    ManagedChannel *create(const ChannelRecord &) override {
-        throw std::runtime_error("no epoll for you");
+// Polls `done` every 10 ms for up to 2 s.
+void waitUntil(const std::function<bool()> &done) {
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!done() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-};
+}
+}  // namespace
 
 #define RUN(test) do { test(); std::cout << "PASS " #test << std::endl; } while (0)
 
 // ---- Tests ---------------------------------------------------------------
 
-class CountingThread : public ThreadClass {
-public:
-    CountingThread() : setups(0), loops(0) {}
-
-    ~CountingThread() override { RequestStop(); Wait(); }
-
-    std::atomic<int> setups, loops;
-
-private:
-    void Setup() override { ++setups; }
-
-    void Execute() override {
-        while (!StopRequested()) {
-            ++loops;
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-    }
-};
-
-void threadClassStartsAndStops() {
+void threadStartRunsSetupThenExecute() {
     CountingThread worker;
-    CHECK(worker.Start());
-    CHECK(!worker.Start());  // already started
+
+    bool started = worker.Start();
     while (worker.loops == 0) {
         std::this_thread::yield();
     }
-    CHECK(worker.setups == 1);
-    worker.RequestStop();
-    worker.Wait();
-    CHECK(!worker.IsRunning());
-    worker.Wait();  // second join is a no-op
 
-    // A stopped thread can be started again.
-    CHECK(worker.Start());
+    CHECK(started);
+    CHECK(worker.setups == 1);
+}
+
+void threadStartFailsWhileRunning() {
+    CountingThread worker;
+    worker.Start();
+
+    bool startedAgain = worker.Start();
+
+    CHECK(!startedAgain);
+}
+
+void threadStopsWhenRequested() {
+    CountingThread worker;
+    worker.Start();
+
     worker.RequestStop();
     worker.Wait();
+
+    CHECK(!worker.IsRunning());
+}
+
+void threadSecondWaitIsNoOp() {
+    CountingThread worker;
+    worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    worker.Wait();
+
+    CHECK(!worker.IsRunning());
+}
+
+void threadCanStartAgainAfterStopping() {
+    CountingThread worker;
+    worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    bool restarted = worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    CHECK(restarted);
     CHECK(worker.setups == 2);
 }
 
@@ -285,49 +162,122 @@ void connectionQueueHandsOffInOrder() {
     ConnectionQueue queue;
     queue.push(7);
     queue.push(9);
+    int first = 0, second = 0;
 
+    bool poppedFirst = queue.pop(first, 10);
+    bool poppedSecond = queue.pop(second, 10);
+
+    CHECK(poppedFirst && first == 7);
+    CHECK(poppedSecond && second == 9);
+}
+
+void connectionQueuePopTimesOutWhenEmpty() {
+    ConnectionQueue queue;
     int desc = 0;
-    CHECK(queue.pop(desc, 10) && desc == 7);
-    CHECK(queue.pop(desc, 10) && desc == 9);
-    CHECK(!queue.pop(desc, 10));  // times out when empty
+
+    bool popped = queue.pop(desc, 10);
+
+    CHECK(!popped);
 }
 
 void connectionQueueWakesWaitingConsumer() {
     ConnectionQueue queue;
     int received = 0;
     std::thread consumer([&] { queue.pop(received, 2000); });
+
     queue.push(42);
     consumer.join();
+
     CHECK(received == 42);
 }
 
-void connectionBuffersPartialMessages() {
+void connectionHoldsBackPartialFrame() {
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
-
     IncomingMessage message;
     connection.appendIncoming("\x81\x05Hel");  // frame cut short
-    CHECK(!connection.nextMessage(message));
 
+    bool delivered = connection.nextMessage(message);
+
+    CHECK(!delivered);
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionDeliversFrameOnceComplete() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    IncomingMessage message;
+    connection.appendIncoming("\x81\x05Hel");
     connection.appendIncoming("lo");
-    CHECK(connection.nextMessage(message));
+
+    bool delivered = connection.nextMessage(message);
+
+    CHECK(delivered);
     CHECK(message.opcode == WSOpcode::Text && message.payload == "Hello");
-    CHECK(!connection.nextMessage(message));
+    connection.close();
+    ::close(fds[1]);
+}
 
-    connection.appendIncoming(std::string("\x89\x02hi", 4));
-    CHECK(connection.nextMessage(message));
-    CHECK(message.opcode == WSOpcode::Ping && message.payload == "hi");
+void connectionDeliversEachMessageOnce() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    IncomingMessage message;
+    connection.appendIncoming("\x81\x05Hello");
+    connection.nextMessage(message);
 
+    bool deliveredAgain = connection.nextMessage(message);
+
+    CHECK(!deliveredAgain);
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionJoinsFragmentsIntoOneMessage() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    IncomingMessage message;
     // Fragments ending in a final frame decode as one message.
     connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 11));
-    CHECK(connection.nextMessage(message) && message.payload == "Hello");
 
-    // Two complete messages in one read are both delivered.
+    bool delivered = connection.nextMessage(message);
+
+    CHECK(delivered && message.payload == "Hello");
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionDeliversTwoMessagesFromOneRead() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    IncomingMessage first, second;
     connection.appendIncoming(std::string("\x81\x02hi\x81\x03you", 9));
-    CHECK(connection.nextMessage(message) && message.payload == "hi");
-    CHECK(connection.nextMessage(message) && message.payload == "you");
 
+    bool deliveredFirst = connection.nextMessage(first);
+    bool deliveredSecond = connection.nextMessage(second);
+
+    CHECK(deliveredFirst && first.payload == "hi");
+    CHECK(deliveredSecond && second.payload == "you");
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionDeliversPingAsControlMessage() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    IncomingMessage message;
+    connection.appendIncoming(std::string("\x89\x02hi", 4));
+
+    bool delivered = connection.nextMessage(message);
+
+    CHECK(delivered);
+    CHECK(message.opcode == WSOpcode::Ping && message.payload == "hi");
     connection.close();
     ::close(fds[1]);
 }
@@ -338,8 +288,8 @@ void connectionSendMessageEncodes() {
     Connection connection(fds[0], new RFC_6455());
 
     connection.sendMessage("Hello");
-    CHECK(readAll(fds[1]) == "\x81\x05Hello");
 
+    CHECK(readAll(fds[1]) == "\x81\x05Hello");
     connection.close();
     ::close(fds[1]);
 }
@@ -347,82 +297,208 @@ void connectionSendMessageEncodes() {
 void connectionCloseIsIdempotent() {
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    {
-        Connection connection(fds[0], new RFC_6455());
-        connection.close();
-        // The destructor must not close fds[0] again (it may be reused).
-    }
+    Connection *connection = new Connection(fds[0], new RFC_6455());
+    connection->close();
+    int reused = ::dup(fds[1]);  // takes the lowest free descriptor: fds[0]
+
+    delete connection;  // must not close fds[0] again
+
+    CHECK(::fcntl(reused, F_GETFD) != -1);
+    ::close(reused);
     ::close(fds[1]);
 }
 
-void registryRoutesToKnownChannelsOnly() {
+void registryAddAcceptsNewKey() {
     ChannelRegistry registry;
     ChannelRecord record = {1, "Chat", "chat", "-- lua"};
     FakeChannel *chat = new FakeChannel(record);
-    CHECK(registry.add("chat", chat));
-    CHECK(!registry.add("chat", new FakeChannel(record)));  // duplicate is deleted
 
+    bool added = registry.add("chat", chat);
+
+    CHECK(added);
+    CHECK(registry.find("chat") == chat);
+}
+
+void registryAddRejectsDuplicateKey() {
+    ChannelRegistry registry;
+    ChannelRecord record = {1, "Chat", "chat", "-- lua"};
+    registry.add("chat", new FakeChannel(record));
+
+    bool added = registry.add("chat", new FakeChannel(record));  // duplicate is deleted
+
+    CHECK(!added);
+    CHECK(registry.size() == 1);
+}
+
+void registryRouteRejectsUnknownChannel() {
+    ChannelRegistry registry;
+    ChannelRecord record = {1, "Chat", "chat", "-- lua"};
+    registry.add("chat", new FakeChannel(record));
+
+    bool routed = registry.route("missing", nullptr);
+
+    CHECK(!routed);
+}
+
+void registryRouteHandsConnectionToChannel() {
+    ChannelRegistry registry;
+    ChannelRecord record = {1, "Chat", "chat", "-- lua"};
+    FakeChannel *chat = new FakeChannel(record);
+    registry.add("chat", chat);
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection *connection = new Connection(fds[0], new RFC_6455());
 
-    CHECK(!registry.route("missing", connection));
-    CHECK(registry.route("chat", connection));  // ownership moves to channel
+    bool routed = registry.route("chat", connection);  // ownership moves to channel
+
+    CHECK(routed);
     CHECK(chat->usersConnected() == 1);
     CHECK(registry.usersConnected() == 1);
-    CHECK(registry.names() == "Chat\n");
-
-    registry.beatAll();
-    CHECK(chat->beats == 1);
-
-    registry.stopAll();
-    CHECK(chat->stopped);
     ::close(fds[1]);
 }
 
-void synchronizerStartsNewChannelsAndQueuesScriptUpdates() {
+void registryNamesListsChannels() {
+    ChannelRegistry registry;
+    ChannelRecord record = {1, "Chat", "chat", "-- lua"};
+    registry.add("chat", new FakeChannel(record));
+
+    std::string names = registry.names();
+
+    CHECK(names == "Chat\n");
+}
+
+void registryBeatAllBeatsEachChannel() {
+    ChannelRegistry registry;
+    ChannelRecord record = {1, "Chat", "chat", "-- lua"};
+    FakeChannel *chat = new FakeChannel(record);
+    registry.add("chat", chat);
+
+    registry.beatAll();
+
+    CHECK(chat->beats == 1);
+}
+
+void registryStopAllStopsEachChannel() {
+    ChannelRegistry registry;
+    ChannelRecord record = {1, "Chat", "chat", "-- lua"};
+    FakeChannel *chat = new FakeChannel(record);
+    registry.add("chat", chat);
+
+    registry.stopAll();
+
+    CHECK(chat->stopped);
+}
+
+void synchronizerStartsNewChannels() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
     ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
-
     source.put(1, "Chat", "chat", "v1");
-    CHECK(sync.sync());
+
+    bool synced = sync.sync();
+
+    CHECK(synced);
     CHECK(factory.created.size() == 1);
     CHECK(factory.created[0]->started);
     CHECK(registry.find("chat") == factory.created[0]);
-
-    // Same script: nothing changes.
-    CHECK(sync.sync());
-    CHECK(factory.created.size() == 1);
-    CHECK(factory.created[0]->pendingScript.empty());
-
-    // Changed script is queued on the existing channel; new channel is added.
-    source.records[0].script = "v2";
-    source.put(2, "Draw", "draw", "d1");
-    CHECK(sync.sync());
-    CHECK(factory.created.size() == 2);
-    CHECK(factory.created[0]->pendingScript == "v2");
-    CHECK(registry.size() == 2);
-
-    source.available = false;
-    CHECK(!sync.sync());
 }
 
-void synchronizerHonoursInterval() {
+void synchronizerLeavesUnchangedScriptAlone() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
     ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
-
     source.put(1, "Chat", "chat", "v1");
-    CHECK(sync.syncIfDue(at(1000)));
-    CHECK(factory.created.size() == 1);
+    sync.sync();
 
-    source.put(2, "Draw", "draw", "d1");
-    sync.syncIfDue(at(1010));  // too soon
+    bool synced = sync.sync();
+
+    CHECK(synced);
     CHECK(factory.created.size() == 1);
+    CHECK(factory.created[0]->pendingScript.empty());
+}
+
+void synchronizerQueuesChangedScriptOnExistingChannel() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+    sync.sync();
+    source.records[0].script = "v2";
+
+    sync.sync();
+
+    CHECK(factory.created.size() == 1);
+    CHECK(factory.created[0]->pendingScript == "v2");
+}
+
+void synchronizerAddsChannelsThatAppearLater() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+    sync.sync();
+    source.put(2, "Draw", "draw", "d1");
+
+    sync.sync();
+
+    CHECK(factory.created.size() == 2);
+    CHECK(registry.size() == 2);
+}
+
+void synchronizerReportsUnreadableSource() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.available = false;
+
+    bool synced = sync.sync();
+
+    CHECK(!synced);
+}
+
+void synchronizerSyncsOnFirstDueCheck() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+
+    bool synced = sync.syncIfDue(at(1000));
+
+    CHECK(synced);
+    CHECK(factory.created.size() == 1);
+}
+
+void synchronizerSkipsSyncBeforeIntervalElapses() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+    sync.syncIfDue(at(1000));
+    source.put(2, "Draw", "draw", "d1");
+
+    sync.syncIfDue(at(1010));  // too soon
+
+    CHECK(factory.created.size() == 1);
+}
+
+void synchronizerSyncsAfterIntervalElapses() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+    sync.syncIfDue(at(1000));
+    source.put(2, "Draw", "draw", "d1");
+
     sync.syncIfDue(at(1031));
+
     CHECK(factory.created.size() == 2);
 }
 
@@ -431,18 +507,19 @@ void synchronizerSkipsChannelsThatFailToCreate() {
     ThrowingChannelFactory factory;
     ChannelRegistry registry;
     ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
-
     source.put(1, "Chat", "chat", "v1");
-    CHECK(sync.sync());  // the source was read; the bad channel is skipped
+
+    bool synced = sync.sync();
+
+    CHECK(synced);  // the source was read; the bad channel is skipped
     CHECK(registry.size() == 0);
 }
 
-void selectorRoutesAfterHandshake() {
+void selectorRoutesConnectionToRequestedChannel() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory);
-
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
@@ -450,10 +527,41 @@ void selectorRoutesAfterHandshake() {
     selector.handle(fds[0]);
 
     CHECK(directory.routed.size() == 1);
-    CHECK(directory.routed[0].first == "chat");
+    const auto &[channel, connection] = directory.routed[0];
+    CHECK(channel == "chat");
+    ::close(fds[1]);
+}
+
+void selectorAnswersHandshakeWithSwitchingProtocols() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+
     std::string response = readAll(fds[1]);
     CHECK(response.find("HTTP/1.1 101 Switching Protocols") == 0);
     CHECK(response.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
+    ::close(fds[1]);
+}
+
+void selectorRoutesNothingWhenDirectoryRejects() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    directory.accept = false;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+
+    CHECK(directory.routed.empty());
     ::close(fds[1]);
 }
 
@@ -463,14 +571,12 @@ void selectorClosesUnroutableConnections() {
     FakeDirectory directory;
     directory.accept = false;
     ChannelSelector selector(queue, protocols, directory);
-
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
     selector.handle(fds[0]);
 
-    CHECK(directory.routed.empty());
     readAll(fds[1]);  // handshake response
     char byte;
     CHECK(::recv(fds[1], &byte, 1, 0) == 0);  // peer closed
@@ -482,14 +588,40 @@ void selectorTimesOutSilentClients() {
     RFC_6455_Factory protocols;
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(100));
-
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     auto started = std::chrono::steady_clock::now();
+
     selector.handle(fds[0]);  // client sends nothing
+
     CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+    ::close(fds[1]);
+}
+
+void selectorRoutesNothingFromSilentClients() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(100));
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+
+    selector.handle(fds[0]);  // client sends nothing
 
     CHECK(directory.routed.empty());
+    ::close(fds[1]);
+}
+
+void selectorHangsUpOnSilentClients() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(100));
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+
+    selector.handle(fds[0]);  // client sends nothing
+
     char byte;
     CHECK(::recv(fds[1], &byte, 1, 0) == 0);  // server hung up
     ::close(fds[1]);
@@ -500,7 +632,6 @@ void selectorReadsHandshakeSplitAcrossPackets() {
     RFC_6455_Factory protocols;
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory);
-
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     std::thread client([&] {
@@ -509,11 +640,13 @@ void selectorReadsHandshakeSplitAcrossPackets() {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         ::send(fds[1], HANDSHAKE.c_str() + half, HANDSHAKE.size() - half, 0);
     });
+
     selector.handle(fds[0]);
     client.join();
 
     CHECK(directory.routed.size() == 1);
-    CHECK(directory.routed[0].first == "chat");
+    const auto &[channel, connection] = directory.routed[0];
+    CHECK(channel == "chat");
     ::close(fds[1]);
 }
 
@@ -524,7 +657,9 @@ void sendToClosedPeerReturnsError() {
     ::close(fds[1]);
 
     // Without MSG_NOSIGNAL this raises SIGPIPE and ends the process.
-    CHECK(connection.sendMessage("anyone there?") == -1);
+    int sent = connection.sendMessage("anyone there?");
+
+    CHECK(sent == -1);
 }
 
 void channelReadsWholeBurstFromOneEvent() {
@@ -532,11 +667,9 @@ void channelReadsWholeBurstFromOneEvent() {
     ChannelRecord record = {1, "Chat", "chat", "-- script"};
     Channel channel(record, script);
     channel.start();
-
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     channel.addConnection(new Connection(fds[0], new RFC_6455()));
-
     // Three 5000-byte messages in one write: well over one 4 KB read, and
     // edge-triggered epoll reports the data only once.
     RFC_6455 codec;
@@ -544,23 +677,31 @@ void channelReadsWholeBurstFromOneEvent() {
     for (char c : std::string("abc")) {
         burst += codec.encode(std::string(5000, c));
     }
-    CHECK(::send(fds[1], burst.c_str(), burst.size(), 0) == (ssize_t) burst.size());
 
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    while (script->messages().size() < 3 && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    ssize_t sent = ::send(fds[1], burst.c_str(), burst.size(), 0);
+    waitUntil([&] { return script->messages().size() >= 3; });
+
+    CHECK(sent == (ssize_t) burst.size());
     std::vector<std::string> received = script->messages();
     CHECK(received.size() == 3);
     CHECK(received[0] == std::string(5000, 'a'));
     CHECK(received[2] == std::string(5000, 'c'));
-
-    // Client hang-up is noticed and the connection removed.
     ::close(fds[1]);
-    deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    while (channel.usersConnected() > 0 && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    channel.stop();
+}
+
+void channelRemovesConnectionWhenClientHangsUp() {
+    RecordingScript *script = new RecordingScript();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, script);
+    channel.start();
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    channel.addConnection(new Connection(fds[0], new RFC_6455()));
+
+    ::close(fds[1]);
+    waitUntil([&] { return channel.usersConnected() == 0; });
+
     CHECK(channel.usersConnected() == 0);
     channel.stop();
 }
@@ -637,11 +778,15 @@ void selectorThreadStopsPromptly() {
     FakeDirectory directory;
     ChannelSelector *selector = new ChannelSelector(queue, protocols, directory);
     selector->Start();
+    std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+
     delete selector;  // must not hang waiting for a connection
+
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
 }
 
 void consoleRunsRegisteredCommands() {
-    std::istringstream in("connected bogus help quit connected");
+    std::istringstream in("connected quit");
     std::ostringstream out;
     Console console(in, out);
     int calls = 0;
@@ -650,10 +795,42 @@ void consoleRunsRegisteredCommands() {
 
     console.run();
 
-    CHECK(calls == 1);  // input after quit is not read
+    CHECK(calls == 1);
+    CHECK(out.str().find("Connected: 3") != std::string::npos);
+}
+
+void consoleStopsReadingAtQuit() {
+    std::istringstream in("quit connected");
+    std::ostringstream out;
+    Console console(in, out);
+    int calls = 0;
+    console.addCommand("connected", "connected user count",
+                       [&calls](std::ostream &) { ++calls; });
+
+    console.run();
+
+    CHECK(calls == 0);  // input after quit is not read
+}
+
+void consoleRejectsUnknownCommands() {
+    std::istringstream in("bogus quit");
+    std::ostringstream out;
+    Console console(in, out);
+
+    console.run();
+
+    CHECK(out.str().find("'bogus' not a valid command") != std::string::npos);
+}
+
+void consoleHelpListsCommands() {
+    std::istringstream in("help quit");
+    std::ostringstream out;
+    Console console(in, out);
+    console.addCommand("connected", "connected user count", [](std::ostream &) {});
+
+    console.run();
+
     std::string text = out.str();
-    CHECK(text.find("Connected: 3") != std::string::npos);
-    CHECK(text.find("'bogus' not a valid command") != std::string::npos);
     CHECK(text.find("connected - connected user count") != std::string::npos);
     CHECK(text.find("quit - exit program") != std::string::npos);
 }
@@ -661,8 +838,10 @@ void consoleRunsRegisteredCommands() {
 void loggerWritesToInjectedSink() {
     MemoryLogSink sink;
     Logger::Instance()->setSink(&sink);
+
     Log("hello");
     Logger::Instance()->setSink(nullptr);
+
     CHECK(sink.lines.size() == 1 && sink.lines[0] == "hello");
 }
 
@@ -670,30 +849,58 @@ int main() {
     // Keep test runs from writing logs/logger.txt.
     MemoryLogSink quiet;
     Logger::Instance()->setSink(&quiet);
-
     RUN(loggerWritesToInjectedSink);
     Logger::Instance()->setSink(&quiet);
-    RUN(threadClassStartsAndStops);
+    RUN(threadStartRunsSetupThenExecute);
+    RUN(threadStartFailsWhileRunning);
+    RUN(threadStopsWhenRequested);
+    RUN(threadSecondWaitIsNoOp);
+    RUN(threadCanStartAgainAfterStopping);
     RUN(connectionQueueHandsOffInOrder);
+    RUN(connectionQueuePopTimesOutWhenEmpty);
     RUN(connectionQueueWakesWaitingConsumer);
-    RUN(connectionBuffersPartialMessages);
+    RUN(connectionHoldsBackPartialFrame);
+    RUN(connectionDeliversFrameOnceComplete);
+    RUN(connectionDeliversEachMessageOnce);
+    RUN(connectionJoinsFragmentsIntoOneMessage);
+    RUN(connectionDeliversTwoMessagesFromOneRead);
+    RUN(connectionDeliversPingAsControlMessage);
     RUN(connectionSendMessageEncodes);
     RUN(connectionCloseIsIdempotent);
-    RUN(registryRoutesToKnownChannelsOnly);
-    RUN(synchronizerStartsNewChannelsAndQueuesScriptUpdates);
-    RUN(synchronizerHonoursInterval);
+    RUN(registryAddAcceptsNewKey);
+    RUN(registryAddRejectsDuplicateKey);
+    RUN(registryRouteRejectsUnknownChannel);
+    RUN(registryRouteHandsConnectionToChannel);
+    RUN(registryNamesListsChannels);
+    RUN(registryBeatAllBeatsEachChannel);
+    RUN(registryStopAllStopsEachChannel);
+    RUN(synchronizerStartsNewChannels);
+    RUN(synchronizerLeavesUnchangedScriptAlone);
+    RUN(synchronizerQueuesChangedScriptOnExistingChannel);
+    RUN(synchronizerAddsChannelsThatAppearLater);
+    RUN(synchronizerReportsUnreadableSource);
+    RUN(synchronizerSyncsOnFirstDueCheck);
+    RUN(synchronizerSkipsSyncBeforeIntervalElapses);
+    RUN(synchronizerSyncsAfterIntervalElapses);
     RUN(synchronizerSkipsChannelsThatFailToCreate);
-    RUN(selectorRoutesAfterHandshake);
+    RUN(selectorRoutesConnectionToRequestedChannel);
+    RUN(selectorAnswersHandshakeWithSwitchingProtocols);
+    RUN(selectorRoutesNothingWhenDirectoryRejects);
     RUN(selectorClosesUnroutableConnections);
     RUN(selectorTimesOutSilentClients);
+    RUN(selectorRoutesNothingFromSilentClients);
+    RUN(selectorHangsUpOnSilentClients);
     RUN(selectorReadsHandshakeSplitAcrossPackets);
     RUN(sendToClosedPeerReturnsError);
     RUN(channelReadsWholeBurstFromOneEvent);
     RUN(channelAnswersControlFrames);
     RUN(channelDisconnectsOversizedMessage);
+    RUN(channelRemovesConnectionWhenClientHangsUp);
     RUN(selectorThreadStopsPromptly);
     RUN(consoleRunsRegisteredCommands);
-
+    RUN(consoleStopsReadingAtQuit);
+    RUN(consoleRejectsUnknownCommands);
+    RUN(consoleHelpListsCommands);
     Logger::Instance()->setSink(nullptr);
     std::cout << "All core tests passed" << std::endl;
     return 0;
