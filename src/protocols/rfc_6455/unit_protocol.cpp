@@ -153,5 +153,26 @@ int main() {
     assert(protocolTest->packetRealLength(exampleWSMessage_split_1 + exampleWSMessage_split_4) == 7);
     std::cout << "ok" << std::endl;
 
+    std::cout << "Case 17...testing....opcode of a message...";
+    assert(protocolTest->packetOpcode(exampleWSMessage_small) == WSOpcode::Text);
+    assert(protocolTest->packetOpcode(exampleWSMessage_split_1 + exampleWSMessage_split_4) == WSOpcode::Text);
+    assert(protocolTest->packetOpcode(string("\x82\x00", 2)) == WSOpcode::Binary);
+    assert(protocolTest->packetOpcode(string("\x88\x82\x01\x02\x03\x04\x02\xea", 8)) == WSOpcode::Close);
+    assert(protocolTest->packetOpcode(string("\x89\x00", 2)) == WSOpcode::Ping);
+    assert(protocolTest->packetOpcode(string("\x8a\x00", 2)) == WSOpcode::Pong);
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 18...testing....encoding control frames...";
+    assert(protocolTest->encode("Hello") == exampleWSMessage_small);
+    string pong = protocolTest->encode("hi", WSOpcode::Pong);
+    assert(pong == string("\x8a\x02hi", 4));
+    assert(protocolTest->packetOpcode(pong) == WSOpcode::Pong && protocolTest->decode(pong) == "hi");
+    // Masked client Close with status 1000 decodes to its 2-byte code.
+    string close = string("\x88\x82\x01\x02\x03\x04", 6) + string(1, '\x03' ^ 0x01) + string(1, '\xe8' ^ 0x02);
+    assert(protocolTest->packetComplete(close) == 1);
+    assert(protocolTest->decode(close) == string("\x03\xe8", 2));
+    assert(protocolTest->encode(string("\x03\xe8", 2), WSOpcode::Close) == string("\x88\x02\x03\xe8", 4));
+    std::cout << "ok" << std::endl;
+
     return 0;
 }

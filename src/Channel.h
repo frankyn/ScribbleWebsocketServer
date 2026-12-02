@@ -67,7 +67,7 @@ private:
 
     void Execute() override;
     void readFrom(Connection *);
-    void dispatchMessages(Connection *);
+    bool dispatchMessages(Connection *);
     void removeConnection(const std::string &connectionID);
     void processPendingRemovals();
     void rejectConnection(Connection *);
@@ -77,6 +77,8 @@ private:
     std::string channelDBKey;
     std::string scriptFile, scriptUpdate;
     unsigned maxConnections;
+    // A client whose unfinished message grows past this is disconnected.
+    static constexpr size_t maxBufferedBytes = size_t{16} * 1024 * 1024;
     int eventFD;
     std::vector<epoll_event> eventsList;
     ScriptEngine *logicModule;

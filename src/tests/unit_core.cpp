@@ -63,6 +63,18 @@ public:
         calls.push_back(line);
     }
 
+    // Number of calls to `function`.
+    size_t count(const std::string &function) {
+        std::lock_guard<std::mutex> guard(lock);
+        size_t n = 0;
+        for (const std::string &line : calls) {
+            if (line == function || line.starts_with(function + "|")) {
+                ++n;
+            }
+        }
+        return n;
+    }
+
     std::vector<std::string> messages() {
         std::lock_guard<std::mutex> guard(lock);
         std::vector<std::string> out;
@@ -189,6 +201,30 @@ std::string readAll(int fd) {
     return n > 0 ? std::string(buffer, static_cast<size_t>(n)) : std::string();
 }
 
+// Reads from `fd` until `bytes` have arrived or two seconds pass.
+std::string readBytes(int fd, size_t bytes) {
+    std::string data;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (data.size() < bytes && std::chrono::steady_clock::now() < deadline) {
+        std::string chunk = readAll(fd);
+        if (chunk.empty()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        data += chunk;
+    }
+    return data;
+}
+
+// Waits up to two seconds for `done()` to become true.
+template <typename Predicate>
+bool waitFor(Predicate done) {
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!done() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return done();
+}
+
 // A fixed point on the synchronizer's clock, `seconds` after its epoch.
 ChannelSynchronizer::Clock::time_point at(int seconds) {
     return ChannelSynchronizer::Clock::time_point(std::chrono::seconds(seconds));
@@ -270,23 +306,27 @@ void connectionBuffersPartialMessages() {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
 
-    std::string message;
+    IncomingMessage message;
     connection.appendIncoming("\x81\x05Hel");  // frame cut short
     CHECK(!connection.nextMessage(message));
 
     connection.appendIncoming("lo");
     CHECK(connection.nextMessage(message));
-    CHECK(message == "Hello");
+    CHECK(message.opcode == WSOpcode::Text && message.payload == "Hello");
     CHECK(!connection.nextMessage(message));
+
+    connection.appendIncoming(std::string("\x89\x02hi", 4));
+    CHECK(connection.nextMessage(message));
+    CHECK(message.opcode == WSOpcode::Ping && message.payload == "hi");
 
     // Fragments ending in a final frame decode as one message.
     connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 11));
-    CHECK(connection.nextMessage(message) && message == "Hello");
+    CHECK(connection.nextMessage(message) && message.payload == "Hello");
 
     // Two complete messages in one read are both delivered.
     connection.appendIncoming(std::string("\x81\x02hi\x81\x03you", 9));
-    CHECK(connection.nextMessage(message) && message == "hi");
-    CHECK(connection.nextMessage(message) && message == "you");
+    CHECK(connection.nextMessage(message) && message.payload == "hi");
+    CHECK(connection.nextMessage(message) && message.payload == "you");
 
     connection.close();
     ::close(fds[1]);
@@ -525,6 +565,72 @@ void channelReadsWholeBurstFromOneEvent() {
     channel.stop();
 }
 
+void channelAnswersControlFrames() {
+    RecordingScript *script = new RecordingScript();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, script);
+    channel.start();
+
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    channel.addConnection(new Connection(fds[0], new RFC_6455()));
+    RFC_6455 codec;
+
+    // Ping is answered with a Pong carrying the same payload.
+    std::string ping = codec.encode("are you there", WSOpcode::Ping);
+    CHECK(::send(fds[1], ping.c_str(), ping.size(), 0) == (ssize_t) ping.size());
+    std::string pong = codec.encode("are you there", WSOpcode::Pong);
+    CHECK(readBytes(fds[1], pong.size()) == pong);
+
+    // A Pong is ignored; text still reaches the script.
+    std::string frames = codec.encode("unsolicited", WSOpcode::Pong) + codec.encode("hello");
+    CHECK(::send(fds[1], frames.c_str(), frames.size(), 0) == (ssize_t) frames.size());
+    CHECK(waitFor([&] { return script->messages().size() == 1; }));
+
+    // Close is echoed with its status code, then the connection is removed.
+    std::string close = codec.encode(std::string("\x03\xe8", 2) + "bye", WSOpcode::Close);
+    CHECK(::send(fds[1], close.c_str(), close.size(), 0) == (ssize_t) close.size());
+    CHECK(readBytes(fds[1], 4) == std::string("\x88\x02\x03\xe8", 4));
+    CHECK(waitFor([&] { return channel.usersConnected() == 0; }));
+    CHECK(script->count("onDisconnect") == 1);
+    char byte;
+    CHECK(::recv(fds[1], &byte, 1, 0) == 0);  // server hung up
+
+    // Control payloads never reached the script.
+    std::vector<std::string> received = script->messages();
+    CHECK(received.size() == 1 && received[0] == "hello");
+    ::close(fds[1]);
+    channel.stop();
+}
+
+void channelDisconnectsOversizedMessage() {
+    RecordingScript *script = new RecordingScript();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, script);
+    channel.start();
+
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    channel.addConnection(new Connection(fds[0], new RFC_6455()));
+
+    // A frame header announcing 32 MB, then data until the server gives up.
+    std::string header("\x81\x7f\x00\x00\x00\x00\x02\x00\x00\x00", 10);
+    CHECK(::send(fds[1], header.c_str(), header.size(), MSG_NOSIGNAL) == (ssize_t) header.size());
+    std::string chunk(size_t{64} * 1024, 'x');
+    size_t sent = 0;
+    while (sent < size_t{20} * 1024 * 1024) {
+        ssize_t n = ::send(fds[1], chunk.c_str(), chunk.size(), MSG_NOSIGNAL);
+        if (n <= 0) {
+            break;  // server closed the connection
+        }
+        sent += static_cast<size_t>(n);
+    }
+    CHECK(waitFor([&] { return channel.usersConnected() == 0; }));
+    CHECK(script->messages().empty());
+    ::close(fds[1]);
+    channel.stop();
+}
+
 void selectorThreadStopsPromptly() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -583,6 +689,8 @@ int main() {
     RUN(selectorReadsHandshakeSplitAcrossPackets);
     RUN(sendToClosedPeerReturnsError);
     RUN(channelReadsWholeBurstFromOneEvent);
+    RUN(channelAnswersControlFrames);
+    RUN(channelDisconnectsOversizedMessage);
     RUN(selectorThreadStopsPromptly);
     RUN(consoleRunsRegisteredCommands);
 
