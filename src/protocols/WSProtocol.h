@@ -6,7 +6,6 @@
 #define WSPROTOCOL_HEADER
 
 namespace scribble {
-
 /*
     WebSocket protocol abstractions.
 
@@ -100,7 +99,6 @@ public:
 
     virtual std::unique_ptr<WSProtocol> create() = 0;
 };
-
 }  // namespace scribble
 
 #endif
