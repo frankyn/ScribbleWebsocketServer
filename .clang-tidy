@@ -1,0 +1,33 @@
+# clang-tidy configuration for ScribbleWebsocketServer.
+# Run from src/ with `make tidy` (needs clang-tidy 18+). New code should
+# add no findings; fix them or add a NOLINT comment that says why.
+#
+# Enabled: bug-finding and static analysis (bugprone, clang-analyzer,
+# concurrency), performance, modern C++20 idioms, and misc checks.
+# Disabled below: checks that are purely stylistic or very noisy here.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  concurrency-*,
+  performance-*,
+  modernize-*,
+  misc-*,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-virtual-class-destructor,
+  -bugprone-easily-swappable-parameters,
+  -misc-const-correctness,
+  -misc-include-cleaner,
+  -misc-no-recursion,
+  -misc-non-private-member-variables-in-classes,
+  -modernize-avoid-c-arrays,
+  -modernize-macro-to-enum,
+  -modernize-use-auto,
+  -modernize-use-nodiscard,
+  -modernize-use-trailing-return-type,
+  -performance-avoid-endl
+WarningsAsErrors: ''
+# Report problems in project headers too, but not in the vendored sha1/
+# and base64/ code under protocols/rfc_6455/.
+HeaderFilterRegex: '.*/src/([^/]+|common/[^/]+|scriptloader/[^/]+|mysql/[^/]+|tests/[^/]+|protocols/[^/]+|protocols/rfc_6455/[^/]+)\.h$'
+FormatStyle: none

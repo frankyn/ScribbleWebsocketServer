@@ -7,19 +7,20 @@
         make unit && ./tests/unit_core
 */
 #include <atomic>
-#include <cassert>
+#include <cstdlib>
 #include <chrono>
+#include <fcntl.h>
 #include <functional>
 #include <iostream>
 #include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <thread>
-#include <vector>
-#include <fcntl.h>
 #include <sys/socket.h>
+#include <thread>
 #include <unistd.h>
+#include <utility>
+#include <vector>
 
 #include "../Channel.h"
 #include "../ChannelInterfaces.h"
@@ -32,6 +33,17 @@
 #include "../protocols/rfc_6455/RFC_6455.h"
 #include "fakes.h"
 
+// Like assert(), but always evaluated: test expressions have side effects
+// and must still run in NDEBUG builds.
+#define CHECK(cond)                                                           \
+    do {                                                                      \
+        if (!(cond)) {                                                        \
+            std::cerr << __FILE__ << ":" << __LINE__ << ": CHECK(" #cond ") failed"\
+                      << std::endl;                                           \
+            std::abort();                                                     \
+        }                                                                     \
+    } while (0)
+
 // ---- Helpers -------------------------------------------------------------
 
 static const std::string HANDSHAKE =
@@ -39,24 +51,26 @@ static const std::string HANDSHAKE =
         "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
         "Origin: http://example.com\r\nSec-WebSocket-Version: 13\r\n\r\n";
 
-static std::string readAll(int fd) {
+namespace {
+std::string readAll(int fd) {
     char buffer[1024];
-    int n = ::recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
-    return n > 0 ? std::string(buffer, n) : std::string();
+    ssize_t n = ::recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
+    return n > 0 ? std::string(buffer, static_cast<size_t>(n)) : std::string();
 }
 
 // A fixed point on the synchronizer's clock, `seconds` after its epoch.
-static ChannelSynchronizer::Clock::time_point at(int seconds) {
+ChannelSynchronizer::Clock::time_point at(int seconds) {
     return ChannelSynchronizer::Clock::time_point(std::chrono::seconds(seconds));
 }
 
 // Polls `done` every 10 ms for up to 2 s.
-static void waitUntil(const std::function<bool()> &done) {
+void waitUntil(const std::function<bool()> &done) {
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (!done() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 }
+}  // namespace
 
 #define RUN(test) do { test(); std::cout << "PASS " #test << std::endl; } while (0)
 
@@ -70,8 +84,8 @@ void threadStartRunsSetupThenExecute() {
         std::this_thread::yield();
     }
 
-    assert(started);
-    assert(worker.setups == 1);
+    CHECK(started);
+    CHECK(worker.setups == 1);
 }
 
 void threadStartFailsWhileRunning() {
@@ -80,7 +94,7 @@ void threadStartFailsWhileRunning() {
 
     bool startedAgain = worker.Start();
 
-    assert(!startedAgain);
+    CHECK(!startedAgain);
 }
 
 void threadStopsWhenRequested() {
@@ -90,7 +104,7 @@ void threadStopsWhenRequested() {
     worker.RequestStop();
     worker.Wait();
 
-    assert(!worker.IsRunning());
+    CHECK(!worker.IsRunning());
 }
 
 void threadSecondWaitIsNoOp() {
@@ -101,7 +115,7 @@ void threadSecondWaitIsNoOp() {
 
     worker.Wait();
 
-    assert(!worker.IsRunning());
+    CHECK(!worker.IsRunning());
 }
 
 void threadCanStartAgainAfterStopping() {
@@ -114,8 +128,8 @@ void threadCanStartAgainAfterStopping() {
     worker.RequestStop();
     worker.Wait();
 
-    assert(restarted);
-    assert(worker.setups == 2);
+    CHECK(restarted);
+    CHECK(worker.setups == 2);
 }
 
 void connectionQueueHandsOffInOrder() {
@@ -127,8 +141,8 @@ void connectionQueueHandsOffInOrder() {
     bool poppedFirst = queue.pop(first, 10);
     bool poppedSecond = queue.pop(second, 10);
 
-    assert(poppedFirst && first == 7);
-    assert(poppedSecond && second == 9);
+    CHECK(poppedFirst && first == 7);
+    CHECK(poppedSecond && second == 9);
 }
 
 void connectionQueuePopTimesOutWhenEmpty() {
@@ -137,7 +151,7 @@ void connectionQueuePopTimesOutWhenEmpty() {
 
     bool popped = queue.pop(desc, 10);
 
-    assert(!popped);
+    CHECK(!popped);
 }
 
 void connectionQueueWakesWaitingConsumer() {
@@ -148,26 +162,26 @@ void connectionQueueWakesWaitingConsumer() {
     queue.push(42);
     consumer.join();
 
-    assert(received == 42);
+    CHECK(received == 42);
 }
 
 void connectionHoldsBackPartialFrame() {
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
     std::string message;
     connection.appendIncoming("\x81\x05Hel");  // frame cut short
 
     bool delivered = connection.nextMessage(message);
 
-    assert(!delivered);
+    CHECK(!delivered);
     connection.close();
     ::close(fds[1]);
 }
 
 void connectionDeliversFrameOnceComplete() {
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
     std::string message;
     connection.appendIncoming("\x81\x05Hel");
@@ -175,15 +189,15 @@ void connectionDeliversFrameOnceComplete() {
 
     bool delivered = connection.nextMessage(message);
 
-    assert(delivered);
-    assert(message == "Hello");
+    CHECK(delivered);
+    CHECK(message == "Hello");
     connection.close();
     ::close(fds[1]);
 }
 
 void connectionDeliversEachMessageOnce() {
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
     std::string message;
     connection.appendIncoming("\x81\x05Hello");
@@ -191,14 +205,14 @@ void connectionDeliversEachMessageOnce() {
 
     bool deliveredAgain = connection.nextMessage(message);
 
-    assert(!deliveredAgain);
+    CHECK(!deliveredAgain);
     connection.close();
     ::close(fds[1]);
 }
 
 void connectionJoinsFragmentsIntoOneMessage() {
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
     std::string message;
     // Fragments ending in a final frame decode as one message.
@@ -206,14 +220,14 @@ void connectionJoinsFragmentsIntoOneMessage() {
 
     bool delivered = connection.nextMessage(message);
 
-    assert(delivered && message == "Hello");
+    CHECK(delivered && message == "Hello");
     connection.close();
     ::close(fds[1]);
 }
 
 void connectionDeliversTwoMessagesFromOneRead() {
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
     std::string first, second;
     connection.appendIncoming(std::string("\x81\x02hi\x81\x03you", 9));
@@ -221,34 +235,34 @@ void connectionDeliversTwoMessagesFromOneRead() {
     bool deliveredFirst = connection.nextMessage(first);
     bool deliveredSecond = connection.nextMessage(second);
 
-    assert(deliveredFirst && first == "hi");
-    assert(deliveredSecond && second == "you");
+    CHECK(deliveredFirst && first == "hi");
+    CHECK(deliveredSecond && second == "you");
     connection.close();
     ::close(fds[1]);
 }
 
 void connectionSendMessageEncodes() {
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
 
     connection.sendMessage("Hello");
 
-    assert(readAll(fds[1]) == "\x81\x05Hello");
+    CHECK(readAll(fds[1]) == "\x81\x05Hello");
     connection.close();
     ::close(fds[1]);
 }
 
 void connectionCloseIsIdempotent() {
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection *connection = new Connection(fds[0], new RFC_6455());
     connection->close();
     int reused = ::dup(fds[1]);  // takes the lowest free descriptor: fds[0]
 
     delete connection;  // must not close fds[0] again
 
-    assert(::fcntl(reused, F_GETFD) != -1);
+    CHECK(::fcntl(reused, F_GETFD) != -1);
     ::close(reused);
     ::close(fds[1]);
 }
@@ -260,8 +274,8 @@ void registryAddAcceptsNewKey() {
 
     bool added = registry.add("chat", chat);
 
-    assert(added);
-    assert(registry.find("chat") == chat);
+    CHECK(added);
+    CHECK(registry.find("chat") == chat);
 }
 
 void registryAddRejectsDuplicateKey() {
@@ -271,8 +285,8 @@ void registryAddRejectsDuplicateKey() {
 
     bool added = registry.add("chat", new FakeChannel(record));  // duplicate is deleted
 
-    assert(!added);
-    assert(registry.size() == 1);
+    CHECK(!added);
+    CHECK(registry.size() == 1);
 }
 
 void registryRouteRejectsUnknownChannel() {
@@ -280,9 +294,9 @@ void registryRouteRejectsUnknownChannel() {
     ChannelRecord record = {1, "Chat", "chat", "-- lua"};
     registry.add("chat", new FakeChannel(record));
 
-    bool routed = registry.route("missing", NULL);
+    bool routed = registry.route("missing", nullptr);
 
-    assert(!routed);
+    CHECK(!routed);
 }
 
 void registryRouteHandsConnectionToChannel() {
@@ -291,14 +305,14 @@ void registryRouteHandsConnectionToChannel() {
     FakeChannel *chat = new FakeChannel(record);
     registry.add("chat", chat);
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection *connection = new Connection(fds[0], new RFC_6455());
 
     bool routed = registry.route("chat", connection);  // ownership moves to channel
 
-    assert(routed);
-    assert(chat->usersConnected() == 1);
-    assert(registry.usersConnected() == 1);
+    CHECK(routed);
+    CHECK(chat->usersConnected() == 1);
+    CHECK(registry.usersConnected() == 1);
     ::close(fds[1]);
 }
 
@@ -309,7 +323,7 @@ void registryNamesListsChannels() {
 
     std::string names = registry.names();
 
-    assert(names == "Chat\n");
+    CHECK(names == "Chat\n");
 }
 
 void registryBeatAllBeatsEachChannel() {
@@ -320,7 +334,7 @@ void registryBeatAllBeatsEachChannel() {
 
     registry.beatAll();
 
-    assert(chat->beats == 1);
+    CHECK(chat->beats == 1);
 }
 
 void registryStopAllStopsEachChannel() {
@@ -331,7 +345,7 @@ void registryStopAllStopsEachChannel() {
 
     registry.stopAll();
 
-    assert(chat->stopped);
+    CHECK(chat->stopped);
 }
 
 void synchronizerStartsNewChannels() {
@@ -343,10 +357,10 @@ void synchronizerStartsNewChannels() {
 
     bool synced = sync.sync();
 
-    assert(synced);
-    assert(factory.created.size() == 1);
-    assert(factory.created[0]->started);
-    assert(registry.find("chat") == factory.created[0]);
+    CHECK(synced);
+    CHECK(factory.created.size() == 1);
+    CHECK(factory.created[0]->started);
+    CHECK(registry.find("chat") == factory.created[0]);
 }
 
 void synchronizerLeavesUnchangedScriptAlone() {
@@ -359,9 +373,9 @@ void synchronizerLeavesUnchangedScriptAlone() {
 
     bool synced = sync.sync();
 
-    assert(synced);
-    assert(factory.created.size() == 1);
-    assert(factory.created[0]->pendingScript.empty());
+    CHECK(synced);
+    CHECK(factory.created.size() == 1);
+    CHECK(factory.created[0]->pendingScript.empty());
 }
 
 void synchronizerQueuesChangedScriptOnExistingChannel() {
@@ -375,8 +389,8 @@ void synchronizerQueuesChangedScriptOnExistingChannel() {
 
     sync.sync();
 
-    assert(factory.created.size() == 1);
-    assert(factory.created[0]->pendingScript == "v2");
+    CHECK(factory.created.size() == 1);
+    CHECK(factory.created[0]->pendingScript == "v2");
 }
 
 void synchronizerAddsChannelsThatAppearLater() {
@@ -390,8 +404,8 @@ void synchronizerAddsChannelsThatAppearLater() {
 
     sync.sync();
 
-    assert(factory.created.size() == 2);
-    assert(registry.size() == 2);
+    CHECK(factory.created.size() == 2);
+    CHECK(registry.size() == 2);
 }
 
 void synchronizerReportsUnreadableSource() {
@@ -403,7 +417,7 @@ void synchronizerReportsUnreadableSource() {
 
     bool synced = sync.sync();
 
-    assert(!synced);
+    CHECK(!synced);
 }
 
 void synchronizerSyncsOnFirstDueCheck() {
@@ -415,8 +429,8 @@ void synchronizerSyncsOnFirstDueCheck() {
 
     bool synced = sync.syncIfDue(at(1000));
 
-    assert(synced);
-    assert(factory.created.size() == 1);
+    CHECK(synced);
+    CHECK(factory.created.size() == 1);
 }
 
 void synchronizerSkipsSyncBeforeIntervalElapses() {
@@ -430,7 +444,7 @@ void synchronizerSkipsSyncBeforeIntervalElapses() {
 
     sync.syncIfDue(at(1010));  // too soon
 
-    assert(factory.created.size() == 1);
+    CHECK(factory.created.size() == 1);
 }
 
 void synchronizerSyncsAfterIntervalElapses() {
@@ -444,7 +458,7 @@ void synchronizerSyncsAfterIntervalElapses() {
 
     sync.syncIfDue(at(1031));
 
-    assert(factory.created.size() == 2);
+    CHECK(factory.created.size() == 2);
 }
 
 void synchronizerSkipsChannelsThatFailToCreate() {
@@ -456,8 +470,8 @@ void synchronizerSkipsChannelsThatFailToCreate() {
 
     bool synced = sync.sync();
 
-    assert(synced);  // the source was read; the bad channel is skipped
-    assert(registry.size() == 0);
+    CHECK(synced);  // the source was read; the bad channel is skipped
+    CHECK(registry.size() == 0);
 }
 
 void selectorRoutesConnectionToRequestedChannel() {
@@ -466,14 +480,14 @@ void selectorRoutesConnectionToRequestedChannel() {
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory);
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
     selector.handle(fds[0]);
 
-    assert(directory.routed.size() == 1);
+    CHECK(directory.routed.size() == 1);
     const auto &[channel, connection] = directory.routed[0];
-    assert(channel == "chat");
+    CHECK(channel == "chat");
     ::close(fds[1]);
 }
 
@@ -483,14 +497,14 @@ void selectorAnswersHandshakeWithSwitchingProtocols() {
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory);
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
     selector.handle(fds[0]);
 
     std::string response = readAll(fds[1]);
-    assert(response.find("HTTP/1.1 101 Switching Protocols") == 0);
-    assert(response.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
+    CHECK(response.find("HTTP/1.1 101 Switching Protocols") == 0);
+    CHECK(response.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
     ::close(fds[1]);
 }
 
@@ -501,12 +515,12 @@ void selectorRoutesNothingWhenDirectoryRejects() {
     directory.accept = false;
     ChannelSelector selector(queue, protocols, directory);
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
     selector.handle(fds[0]);
 
-    assert(directory.routed.empty());
+    CHECK(directory.routed.empty());
     ::close(fds[1]);
 }
 
@@ -517,14 +531,14 @@ void selectorClosesUnroutableConnections() {
     directory.accept = false;
     ChannelSelector selector(queue, protocols, directory);
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
     selector.handle(fds[0]);
 
     readAll(fds[1]);  // handshake response
     char byte;
-    assert(::recv(fds[1], &byte, 1, 0) == 0);  // peer closed
+    CHECK(::recv(fds[1], &byte, 1, 0) == 0);  // peer closed
     ::close(fds[1]);
 }
 
@@ -534,12 +548,12 @@ void selectorTimesOutSilentClients() {
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(100));
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     auto started = std::chrono::steady_clock::now();
 
     selector.handle(fds[0]);  // client sends nothing
 
-    assert(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
     ::close(fds[1]);
 }
 
@@ -549,11 +563,11 @@ void selectorRoutesNothingFromSilentClients() {
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(100));
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
 
     selector.handle(fds[0]);  // client sends nothing
 
-    assert(directory.routed.empty());
+    CHECK(directory.routed.empty());
     ::close(fds[1]);
 }
 
@@ -563,12 +577,12 @@ void selectorHangsUpOnSilentClients() {
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(100));
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
 
     selector.handle(fds[0]);  // client sends nothing
 
     char byte;
-    assert(::recv(fds[1], &byte, 1, 0) == 0);  // server hung up
+    CHECK(::recv(fds[1], &byte, 1, 0) == 0);  // server hung up
     ::close(fds[1]);
 }
 
@@ -578,7 +592,7 @@ void selectorReadsHandshakeSplitAcrossPackets() {
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory);
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     std::thread client([&] {
         size_t half = HANDSHAKE.size() / 2;
         ::send(fds[1], HANDSHAKE.c_str(), half, 0);
@@ -589,22 +603,22 @@ void selectorReadsHandshakeSplitAcrossPackets() {
     selector.handle(fds[0]);
     client.join();
 
-    assert(directory.routed.size() == 1);
+    CHECK(directory.routed.size() == 1);
     const auto &[channel, connection] = directory.routed[0];
-    assert(channel == "chat");
+    CHECK(channel == "chat");
     ::close(fds[1]);
 }
 
 void sendToClosedPeerReturnsError() {
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
     ::close(fds[1]);
 
     // Without MSG_NOSIGNAL this raises SIGPIPE and ends the process.
     int sent = connection.sendMessage("anyone there?");
 
-    assert(sent == -1);
+    CHECK(sent == -1);
 }
 
 void channelReadsWholeBurstFromOneEvent() {
@@ -613,7 +627,7 @@ void channelReadsWholeBurstFromOneEvent() {
     Channel channel(record, script);
     channel.start();
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     channel.addConnection(new Connection(fds[0], new RFC_6455()));
     // Three 5000-byte messages in one write: well over one 4 KB read, and
     // edge-triggered epoll reports the data only once.
@@ -626,11 +640,11 @@ void channelReadsWholeBurstFromOneEvent() {
     ssize_t sent = ::send(fds[1], burst.c_str(), burst.size(), 0);
     waitUntil([&] { return script->messages().size() >= 3; });
 
-    assert(sent == (ssize_t) burst.size());
+    CHECK(sent == (ssize_t) burst.size());
     std::vector<std::string> received = script->messages();
-    assert(received.size() == 3);
-    assert(received[0] == std::string(5000, 'a'));
-    assert(received[2] == std::string(5000, 'c'));
+    CHECK(received.size() == 3);
+    CHECK(received[0] == std::string(5000, 'a'));
+    CHECK(received[2] == std::string(5000, 'c'));
     ::close(fds[1]);
     channel.stop();
 }
@@ -641,13 +655,13 @@ void channelRemovesConnectionWhenClientHangsUp() {
     Channel channel(record, script);
     channel.start();
     int fds[2];
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     channel.addConnection(new Connection(fds[0], new RFC_6455()));
 
     ::close(fds[1]);
     waitUntil([&] { return channel.usersConnected() == 0; });
 
-    assert(channel.usersConnected() == 0);
+    CHECK(channel.usersConnected() == 0);
     channel.stop();
 }
 
@@ -661,7 +675,7 @@ void selectorThreadStopsPromptly() {
 
     delete selector;  // must not hang waiting for a connection
 
-    assert(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
 }
 
 void consoleRunsRegisteredCommands() {
@@ -674,8 +688,8 @@ void consoleRunsRegisteredCommands() {
 
     console.run();
 
-    assert(calls == 1);
-    assert(out.str().find("Connected: 3") != std::string::npos);
+    CHECK(calls == 1);
+    CHECK(out.str().find("Connected: 3") != std::string::npos);
 }
 
 void consoleStopsReadingAtQuit() {
@@ -688,7 +702,7 @@ void consoleStopsReadingAtQuit() {
 
     console.run();
 
-    assert(calls == 0);  // input after quit is not read
+    CHECK(calls == 0);  // input after quit is not read
 }
 
 void consoleRejectsUnknownCommands() {
@@ -698,7 +712,7 @@ void consoleRejectsUnknownCommands() {
 
     console.run();
 
-    assert(out.str().find("'bogus' not a valid command") != std::string::npos);
+    CHECK(out.str().find("'bogus' not a valid command") != std::string::npos);
 }
 
 void consoleHelpListsCommands() {
@@ -710,8 +724,8 @@ void consoleHelpListsCommands() {
     console.run();
 
     std::string text = out.str();
-    assert(text.find("connected - connected user count") != std::string::npos);
-    assert(text.find("quit - exit program") != std::string::npos);
+    CHECK(text.find("connected - connected user count") != std::string::npos);
+    CHECK(text.find("quit - exit program") != std::string::npos);
 }
 
 void loggerWritesToInjectedSink() {
@@ -719,9 +733,9 @@ void loggerWritesToInjectedSink() {
     Logger::Instance()->setSink(&sink);
 
     Log("hello");
-    Logger::Instance()->setSink(NULL);
+    Logger::Instance()->setSink(nullptr);
 
-    assert(sink.lines.size() == 1 && sink.lines[0] == "hello");
+    CHECK(sink.lines.size() == 1 && sink.lines[0] == "hello");
 }
 
 int main() {
@@ -777,7 +791,7 @@ int main() {
     RUN(consoleStopsReadingAtQuit);
     RUN(consoleRejectsUnknownCommands);
     RUN(consoleHelpListsCommands);
-    Logger::Instance()->setSink(NULL);
+    Logger::Instance()->setSink(nullptr);
     std::cout << "All core tests passed" << std::endl;
     return 0;
 }

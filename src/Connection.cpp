@@ -62,7 +62,7 @@ int Connection::close() {
     return socket.close();
 }
 
-int Connection::handshake(std::string input, WSAttributes *attributes) {
+int Connection::handshake(const std::string &input, WSAttributes *attributes) {
     return protocol->handshake(input, attributes);
 }
 

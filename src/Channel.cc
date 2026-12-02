@@ -4,7 +4,7 @@
 #include <unistd.h>
 #include "Channel.h"
 
-typedef std::lock_guard<std::recursive_mutex> StateGuard;
+using StateGuard = std::lock_guard<std::recursive_mutex>;
 
 namespace {
     // Text for the current errno, without C's strerror().
@@ -32,7 +32,10 @@ Channel::Channel(const ChannelRecord &record, ScriptEngine *script,
 }
 
 Channel::~Channel() {
-    stop();
+    // Not stop(): virtual dispatch does not apply in a destructor.
+    RequestStop();
+    Wait();
+
     std::map<std::string, Connection *>::iterator it;
     for (it = connections.begin(); it != connections.end(); ++it) {
         it->second->close();
@@ -60,7 +63,7 @@ void Channel::stop() {
 
 int Channel::usersConnected() {
     StateGuard guard(stateLock);
-    return connections.size();
+    return static_cast<int>(connections.size());
 }
 
 std::string Channel::currentScript() {
@@ -79,7 +82,7 @@ void Channel::Setup() {
 void Channel::Execute() {
     Log("Channel " + this->name + " ready...");
     while (!StopRequested()) {
-        int eventsOccuring = epoll_wait(eventFD, &eventsList[0], eventsList.size(), 30);
+        int eventsOccuring = epoll_wait(eventFD, eventsList.data(), static_cast<int>(eventsList.size()), 30);
         if (eventsOccuring == -1) {
             if (errno == EINTR) {
                 continue;
@@ -236,7 +239,8 @@ void Channel::removeConnection(const std::string &uid) {
     SLArg args;
     args.push_back(uid);
     logicModule->call("onDisconnect", args);
-    epoll_ctl(eventFD, EPOLL_CTL_DEL, conn->getSocket(), NULL);
+
+    epoll_ctl(eventFD, EPOLL_CTL_DEL, conn->getSocket(), nullptr);
     conn->close();
     delete conn;
 }

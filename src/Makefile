@@ -44,3 +44,13 @@ clean:
 	rm -f $(OBJECTS) $(TEST_OBJECTS) $(EXECUTABLE) tests/unit_core
 
 .PHONY: all unit clean
+
+# Static analysis with the repo's .clang-tidy (vendored sha1/base64 skipped).
+TIDY_SOURCES = $(filter-out protocols/rfc_6455/sha1/% protocols/rfc_6455/base64/%,$(SOURCES)) \
+               tests/unit_core.cpp tests/fakes.cpp protocols/rfc_6455/unit_protocol.cpp \
+               scriptloader/unit_scriptloader.cc mysql/unit_mysql.cpp
+
+tidy:
+	clang-tidy --quiet $(TIDY_SOURCES) -- $(CXXFLAGS) -I.
+
+.PHONY: tidy

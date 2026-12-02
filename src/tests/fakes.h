@@ -19,43 +19,43 @@
 
 class MemoryLogSink : public LogSink {
 public:
-    void write(const LogString &line) { lines.push_back(line); }
+    void write(const LogString &line) override { lines.push_back(line); }
 
     std::vector<LogString> lines;
 };
 
 class FakeChannel : public ManagedChannel {
 public:
-    explicit FakeChannel(const ChannelRecord &record)
-            : record(record), started(false), stopped(false), beats(0) {}
+    explicit FakeChannel(ChannelRecord record)
+            : record(std::move(record)) {}
 
-    ~FakeChannel();
-    std::string getName() { return record.name; }
+    ~FakeChannel() override;
+    std::string getName() override { return record.name; }
 
-    std::string currentScript() { return pendingScript.empty() ? record.script : pendingScript; }
+    std::string currentScript() override { return pendingScript.empty() ? record.script : pendingScript; }
 
-    void updateScript(const std::string &script) { pendingScript = script; }
+    void updateScript(const std::string &script) override { pendingScript = script; }
 
-    void addConnection(Connection *connection) { connections.push_back(connection); }
+    void addConnection(Connection *connection) override { connections.push_back(connection); }
 
-    void doBeat() { ++beats; }
+    void doBeat() override { ++beats; }
 
-    int usersConnected() { return connections.size(); }
+    int usersConnected() override { return static_cast<int>(connections.size()); }
 
-    void start() { started = true; }
+    void start() override { started = true; }
 
-    void stop() { stopped = true; }
+    void stop() override { stopped = true; }
 
     ChannelRecord record;
     std::string pendingScript;
     std::vector<Connection *> connections;
-    bool started, stopped;
-    int beats;
+    bool started{false}, stopped{false};
+    int beats{0};
 };
 
 class FakeChannelFactory : public ChannelFactory {
 public:
-    ManagedChannel *create(const ChannelRecord &record);
+    ManagedChannel *create(const ChannelRecord &record) override;
 
     std::vector<FakeChannel *> created;  // owned by the registry
 };
@@ -63,31 +63,31 @@ public:
 // Fails every create(), like a channel whose resources can't be set up.
 class ThrowingChannelFactory : public ChannelFactory {
 public:
-    ManagedChannel *create(const ChannelRecord &);
+    ManagedChannel *create(const ChannelRecord &) override;
 };
 
 class FakeChannelSource : public ChannelSource {
 public:
-    FakeChannelSource() : available(true) {}
+    FakeChannelSource()  = default;
 
-    bool loadAll(std::vector<ChannelRecord> &out);
+    bool loadAll(std::vector<ChannelRecord> &out) override;
     void put(int id, const std::string &name, const std::string &channel,
              const std::string &script);
 
     std::vector<ChannelRecord> records;
-    bool available;
+    bool available{true};
 };
 
 class FakeDirectory : public ChannelDirectory {
 public:
-    FakeDirectory() : accept(true) {}
+    FakeDirectory()  = default;
 
-    ~FakeDirectory();
-    bool route(const std::string &channel, Connection *connection);
+    ~FakeDirectory() override;
+    bool route(const std::string &channel, Connection *connection) override;
 
     // route() result: true hands the connection over and records it in
     // `routed`; tests set it false to act as a directory with no such channel.
-    bool accept;
+    bool accept{true};
     std::vector<std::pair<std::string, Connection *> > routed;
 };
 
@@ -96,14 +96,14 @@ class CountingThread : public ThreadClass {
 public:
     CountingThread() : setups(0), loops(0) {}
 
-    ~CountingThread() { RequestStop(); Wait(); }
+    ~CountingThread() override { RequestStop(); Wait(); }
 
     std::atomic<int> setups, loops;
 
 private:
-    void Setup() { ++setups; }
+    void Setup() override { ++setups; }
 
-    void Execute();
+    void Execute() override;
 };
 
 // Records the events a Channel sends to its script. Called from the

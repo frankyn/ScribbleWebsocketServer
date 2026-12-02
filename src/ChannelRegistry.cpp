@@ -1,14 +1,13 @@
 #include "ChannelRegistry.h"
 
-typedef std::lock_guard<std::mutex> Guard;
+using Guard = std::lock_guard<std::mutex>;
 
-ChannelRegistry::ChannelRegistry() {
-}
+ChannelRegistry::ChannelRegistry() = default;
 
 ChannelRegistry::~ChannelRegistry() {
     stopAll();
-    for (ChannelMap::iterator it = channels.begin(); it != channels.end(); ++it) {
-        delete it->second;
+    for (auto & channel : channels) {
+        delete channel.second;
     }
     channels.clear();
 }
@@ -40,23 +39,23 @@ bool ChannelRegistry::route(const std::string &channel, Connection *connection) 
 
 void ChannelRegistry::beatAll() {
     Guard guard(lock);
-    for (ChannelMap::iterator it = channels.begin(); it != channels.end(); ++it) {
-        it->second->doBeat();
+    for (auto & channel : channels) {
+        channel.second->doBeat();
     }
 }
 
 void ChannelRegistry::stopAll() {
     Guard guard(lock);
-    for (ChannelMap::iterator it = channels.begin(); it != channels.end(); ++it) {
-        it->second->stop();
+    for (auto & channel : channels) {
+        channel.second->stop();
     }
 }
 
 int ChannelRegistry::usersConnected() {
     Guard guard(lock);
     int users = 0;
-    for (ChannelMap::iterator it = channels.begin(); it != channels.end(); ++it) {
-        users += it->second->usersConnected();
+    for (auto & channel : channels) {
+        users += channel.second->usersConnected();
     }
     return users;
 }
@@ -64,8 +63,8 @@ int ChannelRegistry::usersConnected() {
 std::string ChannelRegistry::names() {
     Guard guard(lock);
     std::string ret;
-    for (ChannelMap::iterator it = channels.begin(); it != channels.end(); ++it) {
-        ret += it->second->getName() + "\n";
+    for (auto & channel : channels) {
+        ret += channel.second->getName() + "\n";
     }
     return ret;
 }

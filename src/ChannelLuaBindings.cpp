@@ -46,8 +46,8 @@ LuaChannelFactory::LuaChannelFactory(const std::vector<std::string> &libraries)
 
 ManagedChannel *LuaChannelFactory::create(const ChannelRecord &record) {
     ScriptLoader *script = new ScriptLoader();
-    for (size_t i = 0; i < libraries.size(); ++i) {
-        script->loadLib(libraries[i]);
+    for (const auto & librarie : libraries) {
+        script->loadLib(librarie);
     }
     Channel *channel = new Channel(record, script);
     ChannelLuaBindings::install(*script, channel);

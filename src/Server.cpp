@@ -1,12 +1,14 @@
 #include "Server.h"
 
+#include <utility>
+
 // Accept() returns at least this often (seconds) so beats and syncs run
 // even when no client connects.
 static const int ACCEPT_TIMEOUT_SECONDS = 25;
 
-Server::Server(const ServerConfig &config, ChannelRegistry &registry,
+Server::Server(ServerConfig config, ChannelRegistry &registry,
                ChannelSynchronizer &synchronizer, WSProtocolFactory &protocols)
-        : config(config), registry(registry), synchronizer(synchronizer),
+        : config(std::move(config)), registry(registry), synchronizer(synchronizer),
           protocols(protocols) {
 }
 
@@ -39,8 +41,9 @@ void Server::stop() {
         ::shutdown(listenerSocket.getSocket(), SHUT_RDWR);
     }
     Wait();
-    for (size_t i = 0; i < selectors.size(); ++i) {
-        delete selectors[i];  // stops and joins
+
+    for (auto & selector : selectors) {
+        delete selector;  // stops and joins
     }
     selectors.clear();
     registry.stopAll();

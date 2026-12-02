@@ -25,14 +25,15 @@ public:
                     ChannelDirectory &channels,
                     std::chrono::milliseconds handshakeTimeout = std::chrono::seconds(10));
 
-    ~ChannelSelector();
+    ~ChannelSelector() override;
 
     // Handshake one accepted socket and route it. Public for testing.
     void handle(int desc);
 
 private:
-    void Setup();
-    void Execute();
+    void Setup() override;
+
+    void Execute() override;
 
     ConnectionQueue &queue;
     WSProtocolFactory &protocols;

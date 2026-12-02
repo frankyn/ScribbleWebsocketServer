@@ -7,8 +7,8 @@
 #include "../Connection.h"
 
 FakeChannel::~FakeChannel() {
-    for (size_t i = 0; i < connections.size(); ++i) {
-        delete connections[i];
+    for (auto & connection : connections) {
+        delete connection;
     }
 }
 
@@ -37,8 +37,8 @@ void FakeChannelSource::put(int id, const std::string &name, const std::string &
 }
 
 FakeDirectory::~FakeDirectory() {
-    for (size_t i = 0; i < routed.size(); ++i) {
-        delete routed[i].second;
+    for (auto & i : routed) {
+        delete i.second;
     }
 }
 
@@ -46,7 +46,7 @@ bool FakeDirectory::route(const std::string &channel, Connection *connection) {
     if (!accept) {
         return false;
     }
-    routed.push_back(std::make_pair(channel, connection));
+    routed.emplace_back(channel, connection);
     return true;
 }
 
@@ -70,7 +70,7 @@ std::vector<std::string> RecordingScript::messages() {
     std::lock_guard<std::mutex> guard(lock);
     std::vector<std::string> out;
     for (const std::string &line : calls) {
-        if (line.rfind("onMessage|", 0) == 0) {
+        if (line.starts_with("onMessage|")) {
             out.push_back(line.substr(line.find('|', 10) + 1));
         }
     }

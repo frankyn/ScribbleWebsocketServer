@@ -14,7 +14,7 @@
 */
 class Console {
 public:
-    typedef std::function<void(std::ostream &)> Handler;
+    using Handler = std::function<void (std::ostream &)>;
 
     Console(std::istream &in, std::ostream &out);
     void addCommand(const std::string &name, const std::string &description,

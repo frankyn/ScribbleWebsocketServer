@@ -34,24 +34,31 @@ public:
     Channel(const ChannelRecord &record, ScriptEngine *script,
             unsigned maxConnections = 1000);
 
-    ~Channel();
+    ~Channel() override;
 
     // ManagedChannel
-    std::string getName();
+    std::string getName() override;
 
-    std::string currentScript();
-    void updateScript(const std::string &script);
-    void addConnection(Connection *);
-    void doBeat();
-    int usersConnected();
-    void start();
-    void stop();
+    std::string currentScript() override;
+
+    void updateScript(const std::string &script) override;
+
+    void addConnection(Connection *) override;
+
+    void doBeat() override;
+
+    int usersConnected() override;
+
+    void start() override;
+
+    void stop() override;
 
     // ChannelActions
-    int broadcast(const std::string &fromID, const std::string &message);
+    int broadcast(const std::string &fromID, const std::string &message) override;
 
-    int sendTo(const std::string &connectionID, const std::string &message);
-    void disconnect(const std::string &connectionID);
+    int sendTo(const std::string &connectionID, const std::string &message) override;
+
+    void disconnect(const std::string &connectionID) override;
 
     // Channel information
     std::string getDBKey();
@@ -60,9 +67,10 @@ public:
 
 private:
     // Thread Polymorphism
-    void Setup();
+    void Setup() override;
 
-    void Execute();
+    void Execute() override;
+
     void readFrom(Connection *);
     void dispatchMessages(Connection *);
     void removeConnection(const std::string &connectionID);

@@ -12,7 +12,8 @@
 class DatabaseChannelSource : public ChannelSource {
 public:
     explicit DatabaseChannelSource(Database &db);
-    bool loadAll(std::vector<ChannelRecord> &records);
+
+    bool loadAll(std::vector<ChannelRecord> &records) override;
 
 private:
     Database &db;

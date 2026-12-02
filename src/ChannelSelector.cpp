@@ -16,26 +16,28 @@ ChannelSelector::ChannelSelector(ConnectionQueue &queue,
           handshakeTimeout(handshakeTimeout) {
 }
 
+namespace {
 // Reads the client's HTTP upgrade request up to the blank line that ends
 // its headers. Returns an empty string on timeout, error or oversize input.
-static std::string readHandshake(Connection &connection) {
+std::string readHandshake(Connection &connection) {
     std::string request;
     char buffer[1024];
     while (request.find("\r\n\r\n") == std::string::npos) {
         if (request.size() > MAX_HANDSHAKE_BYTES) {
-            return std::string();
+            return {};
         }
         int bytes = connection.recv(buffer, sizeof(buffer));
         if (bytes < 0 && errno == EINTR) {
             continue;
         }
         if (bytes <= 0) {
-            return std::string();  // closed, error, or receive timeout
+            return {};  // closed, error, or receive timeout
         }
         request.append(buffer, bytes);
     }
     return request;
 }
+}  // namespace
 
 ChannelSelector::~ChannelSelector() {
     RequestStop();

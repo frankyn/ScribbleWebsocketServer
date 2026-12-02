@@ -16,7 +16,7 @@
     Composition root: the only place that picks concrete implementations
     (MySQL, Lua, RFC 6455) and wires them together.
 */
-int main(int argc, char **args) {
+int main() {
     ServerConfig config;
     if (!loadServerConfig("config/config.lua", config)) {
         std::cerr << "Scribble: invalid or missing config/config.lua" << std::endl;
