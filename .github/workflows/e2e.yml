@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   e2e:
     runs-on: ubuntu-24.04
@@ -35,28 +39,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             g++ make pkg-config liblua5.1-0-dev libmysqlclient-dev mysql-client
 
-      - name: Build
-        run: |
-          make -C src -j"$(nproc)"
-          make -C src unit -j"$(nproc)"
-          make -C src/protocols/rfc_6455 unit
-          make -C src/scriptloader unit
-          make -C src/mysql unit
-
-      - name: Unit tests
-        run: |
-          (cd src/protocols/rfc_6455 && ./RFC_6455_Unit_Test)
-          (cd src/scriptloader && ./unit_scriptloader)
-          (cd src && ./tests/unit_core)
-
-      - name: Database unit test
-        working-directory: src/mysql
-        env:
-          TEST_HOST: 127.0.0.1
-          TEST_USER: scribble
-          TEST_PASS: scribble
-          TEST_DATABASE: scribble
-        run: ./unit_mysql
+      # Unit tests run in their own workflow (unit-tests.yml).
+      - name: Build the server
+        run: make -C src -j"$(nproc)"
 
       - name: Load the sample channel
         run: mysql -h 127.0.0.1 -u scribble -pscribble scribble < src/config/scribble.sql

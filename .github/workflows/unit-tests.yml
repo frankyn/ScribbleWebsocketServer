@@ -1,0 +1,69 @@
+name: Unit tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    # Only unit_mysql uses the database; the other unit tests need none.
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: scribble
+          MYSQL_USER: scribble
+          MYSQL_PASSWORD: scribble
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ make pkg-config liblua5.1-0-dev libmysqlclient-dev
+
+      - name: Build unit tests
+        run: |
+          make -C src unit -j"$(nproc)"
+          make -C src/protocols/rfc_6455 unit
+          make -C src/scriptloader unit
+          make -C src/mysql unit
+
+      - name: Core unit tests
+        working-directory: src
+        run: ./tests/unit_core
+
+      - name: RFC 6455 unit tests
+        working-directory: src/protocols/rfc_6455
+        run: ./RFC_6455_Unit_Test
+
+      - name: Script loader unit tests
+        working-directory: src/scriptloader
+        run: ./unit_scriptloader
+
+      - name: Database unit test
+        working-directory: src/mysql
+        env:
+          TEST_HOST: 127.0.0.1
+          TEST_USER: scribble
+          TEST_PASS: scribble
+          TEST_DATABASE: scribble
+        run: ./unit_mysql
