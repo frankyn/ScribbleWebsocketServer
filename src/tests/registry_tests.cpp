@@ -82,7 +82,7 @@ void registryNamesListsChannels() {
 
     std::string names = registry.names();
 
-    CHECK(names == "Chat\n");
+    CHECK(names == "chat (Chat)\n");
 }
 
 void registryBeatAllBeatsEachChannel() {

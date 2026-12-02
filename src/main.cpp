@@ -46,7 +46,7 @@ int main() {
     console.addCommand("connected", "connected user count", [&status](std::ostream &out) {
         out << "Connected: " << status.usersConnected() << std::endl;
     });
-    console.addCommand("channels", "list of channels", [&status](std::ostream &out) {
+    console.addCommand("channels", "list of channels: connect ID (display name)", [&status](std::ostream &out) {
         out << "Available Channels:\n" << status.availableChannels() << std::endl;
     });
     console.run();
