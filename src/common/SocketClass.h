@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <arpa/inet.h>
+#include <chrono>
 #include <sstream>
 #include "Logger.h"
 
@@ -20,6 +21,9 @@ public:
     std::string getSocket_str();
     void setNonBlocking(int);
     void setTimeout(int, int, int);
+
+    // Blocking recv() on this socket gives up after `timeout` (0 = never).
+    bool setReceiveTimeout(std::chrono::milliseconds timeout);
 
 protected:
     int tcpSocket();

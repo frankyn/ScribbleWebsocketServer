@@ -67,6 +67,13 @@ void SocketClass::setTimeout(int desc, int sec, int usec) {
     }
 }
 
+bool SocketClass::setReceiveTimeout(std::chrono::milliseconds timeout) {
+    timeval tv{};
+    tv.tv_sec = timeout.count() / 1000;
+    tv.tv_usec = (timeout.count() % 1000) * 1000;
+    return setsockopt(socketDesc, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0;
+}
+
 int SocketClass::getSocket() {
     return socketDesc;
 }

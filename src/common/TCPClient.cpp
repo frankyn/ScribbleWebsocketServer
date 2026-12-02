@@ -1,3 +1,4 @@
+#include <cerrno>
 #include "TCPClient.h"
 
 TCPClient::TCPClient() : isConnected(false) {
@@ -48,10 +49,25 @@ int TCPClient::connect(const char *ip, const char *port) {
     return 0;
 }
 
-int TCPClient::recv(void *buffer, size_t len) {
-    return ::recv(socketDesc, buffer, len, 0);
+int TCPClient::recv(void *buffer, size_t len, int flags) {
+    return ::recv(socketDesc, buffer, len, flags);
 }
 
 int TCPClient::send(const void *buffer, size_t len) {
-    return ::send(socketDesc, buffer, len, 0);
+    // Send everything: a short write would leave a partial WebSocket frame.
+    // MSG_NOSIGNAL: writing to a client that already disconnected must
+    // return EPIPE, not raise SIGPIPE (which would kill the server).
+    const char *bytes = static_cast<const char *>(buffer);
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = ::send(socketDesc, bytes + sent, len - sent, MSG_NOSIGNAL);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
+        if (n <= 0) {
+            return -1;
+        }
+        sent += n;
+    }
+    return static_cast<int>(sent);
 }

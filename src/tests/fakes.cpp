@@ -56,3 +56,23 @@ void CountingThread::Execute() {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
+
+void RecordingScript::call(std::string function, SLArg args) {
+    std::lock_guard<std::mutex> guard(lock);
+    std::string line = function;
+    for (const std::string &arg : args) {
+        line += "|" + arg;
+    }
+    calls.push_back(line);
+}
+
+std::vector<std::string> RecordingScript::messages() {
+    std::lock_guard<std::mutex> guard(lock);
+    std::vector<std::string> out;
+    for (const std::string &line : calls) {
+        if (line.rfind("onMessage|", 0) == 0) {
+            out.push_back(line.substr(line.find('|', 10) + 1));
+        }
+    }
+    return out;
+}
