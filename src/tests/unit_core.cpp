@@ -36,19 +36,32 @@ void connectionQueueHandsOffInOrder() {
     ConnectionQueue queue;
     queue.push(7);
     queue.push(9);
+    int first = 0, second = 0;
 
+    bool poppedFirst = queue.pop(first, 10);
+    bool poppedSecond = queue.pop(second, 10);
+
+    assert(poppedFirst && first == 7);
+    assert(poppedSecond && second == 9);
+}
+
+void connectionQueuePopTimesOutWhenEmpty() {
+    ConnectionQueue queue;
     int desc = 0;
-    assert(queue.pop(desc, 10) && desc == 7);
-    assert(queue.pop(desc, 10) && desc == 9);
-    assert(!queue.pop(desc, 10));  // times out when empty
+
+    bool popped = queue.pop(desc, 10);
+
+    assert(!popped);
 }
 
 void connectionQueueWakesWaitingConsumer() {
     ConnectionQueue queue;
     int received = 0;
     std::thread consumer([&] { queue.pop(received, 2000); });
+
     queue.push(42);
     consumer.join();
+
     assert(received == 42);
 }
 
@@ -247,7 +260,7 @@ void synchronizerSyncsAfterIntervalElapses() {
 }
 
 void consoleRunsRegisteredCommands() {
-    std::istringstream in("connected bogus help quit connected");
+    std::istringstream in("connected quit");
     std::ostringstream out;
     Console console(in, out);
     int calls = 0;
@@ -256,10 +269,42 @@ void consoleRunsRegisteredCommands() {
 
     console.run();
 
-    assert(calls == 1);  // input after quit is not read
+    assert(calls == 1);
+    assert(out.str().find("Connected: 3") != std::string::npos);
+}
+
+void consoleStopsReadingAtQuit() {
+    std::istringstream in("quit connected");
+    std::ostringstream out;
+    Console console(in, out);
+    int calls = 0;
+    console.addCommand("connected", "connected user count",
+                       [&calls](std::ostream &) { ++calls; });
+
+    console.run();
+
+    assert(calls == 0);  // input after quit is not read
+}
+
+void consoleRejectsUnknownCommands() {
+    std::istringstream in("bogus quit");
+    std::ostringstream out;
+    Console console(in, out);
+
+    console.run();
+
+    assert(out.str().find("'bogus' not a valid command") != std::string::npos);
+}
+
+void consoleHelpListsCommands() {
+    std::istringstream in("help quit");
+    std::ostringstream out;
+    Console console(in, out);
+    console.addCommand("connected", "connected user count", [](std::ostream &) {});
+
+    console.run();
+
     std::string text = out.str();
-    assert(text.find("Connected: 3") != std::string::npos);
-    assert(text.find("'bogus' not a valid command") != std::string::npos);
     assert(text.find("connected - connected user count") != std::string::npos);
     assert(text.find("quit - exit program") != std::string::npos);
 }
@@ -281,6 +326,7 @@ int main() {
     RUN(loggerWritesToInjectedSink);
     Logger::Instance()->setSink(&quiet);
     RUN(connectionQueueHandsOffInOrder);
+    RUN(connectionQueuePopTimesOutWhenEmpty);
     RUN(connectionQueueWakesWaitingConsumer);
     RUN(registryAddAcceptsNewKey);
     RUN(registryAddRejectsDuplicateKey);
@@ -298,6 +344,9 @@ int main() {
     RUN(synchronizerSkipsSyncBeforeIntervalElapses);
     RUN(synchronizerSyncsAfterIntervalElapses);
     RUN(consoleRunsRegisteredCommands);
+    RUN(consoleStopsReadingAtQuit);
+    RUN(consoleRejectsUnknownCommands);
+    RUN(consoleHelpListsCommands);
     Logger::Instance()->setSink(NULL);
     std::cout << "All core tests passed" << std::endl;
     return 0;
