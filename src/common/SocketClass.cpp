@@ -39,7 +39,6 @@ int SocketClass::newSocket(int socket_family, int socket_type, int protocol) {
         Log ("Socket: " + e);
         return -1;
     }
-
 }
 
 void SocketClass::setNonBlocking(int desc) {
@@ -50,7 +49,6 @@ void SocketClass::setNonBlocking(int desc) {
     } catch (LogString e) {
         Log("Socket: " + e);
     }
-
 }
 
 void SocketClass::setTimeout(int desc, int sec, int usec) {
@@ -79,4 +77,3 @@ std::string SocketClass::getSocket_str() {
     stream << socketDesc;
     return stream.str();
 }
-
