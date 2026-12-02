@@ -33,7 +33,8 @@ function findChrome() {
 
 // Minimal Chrome DevTools Protocol client over the built-in WebSocket.
 async function connectToPage() {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    if (chrome.exitCode !== null) throw new Error(`Chrome exited with code ${chrome.exitCode}`);
     try {
       const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
       const page = targets.find((t) => t.type === "page");
@@ -75,10 +76,13 @@ const chrome = spawn(findChrome(), [
   `--remote-debugging-port=${debugPort}`,
   `--user-data-dir=${profile}`,
   "--window-size=1100,1500",
-  // CI runners (Ubuntu 24.04) block the namespaces Chrome's sandbox needs.
-  ...(process.env.CI ? ["--no-sandbox"] : []),
+  // CI runners (Ubuntu 24.04) block the namespaces Chrome's sandbox needs,
+  // and have no GPU and a small /dev/shm.
+  ...(process.env.CI ? ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] : []),
   "about:blank",
-], { stdio: "ignore" });
+], { stdio: ["ignore", "ignore", "pipe"] });
+let chromeLog = "";
+chrome.stderr.on("data", (chunk) => { chromeLog = (chromeLog + chunk).slice(-4000); });
 
 let exitCode = 1;
 try {
@@ -112,6 +116,7 @@ try {
   ws.close();
 } catch (error) {
   console.error(`Self-test runner failed: ${error.message}`);
+  if (chromeLog) console.error(`Chrome output (last 4 KB):\n${chromeLog}`);
 } finally {
   chrome.kill();
   await sleep(300);
