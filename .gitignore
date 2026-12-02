@@ -36,7 +36,7 @@
 
 # Build outputs
 src/Scribble
-src/mysql/unit_mysql
-src/scriptloader/unit_scriptloader
-src/protocols/rfc_6455/RFC_6455_Unit_Test
 src/tests/unit_core
+src/tests/unit_lua_bindings
+src/tests/unit_scriptloader
+src/tests/unit_mysql

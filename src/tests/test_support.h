@@ -94,5 +94,6 @@ void runChannelSelectorTests();
 void runChannelTests();
 void runChannelHeartbeatTests();
 void runConsoleTests();
+void runProtocolTests();
 
 #endif

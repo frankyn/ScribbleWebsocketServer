@@ -23,8 +23,10 @@ OBJECTS = $(addsuffix .o,$(basename $(SOURCES)))
 VENDORED = protocols/rfc_6455/sha1/sha1.o protocols/rfc_6455/base64/base64.o
 $(VENDORED): WARNINGS += -Wno-conversion -Wno-sign-conversion
 
-# Unit tests that need no database or network. Each component's tests are
-# in tests/<component>_tests.cpp; tests/unit_core.cpp runs them all.
+# All tests live in tests/; `make unit` builds every test binary.
+#
+# tests/unit_core needs no database, Lua or network. Each component's tests
+# are in tests/<component>_tests.cpp; tests/unit_core.cpp runs them all.
 CORE_TESTS = $(wildcard tests/*_tests.cpp)
 TEST_SOURCES = tests/unit_core.cpp $(CORE_TESTS) tests/fakes.cpp Connection.cpp ConnectionQueue.cpp Channel.cc \
                ChannelRegistry.cpp ChannelSynchronizer.cpp ChannelSelector.cpp ChannelHeartbeat.cpp \
@@ -36,7 +38,9 @@ all: $(EXECUTABLE)
 $(EXECUTABLE): $(OBJECTS)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
-unit: tests/unit_core tests/unit_lua_bindings
+UNIT_BINARIES = tests/unit_core tests/unit_lua_bindings tests/unit_scriptloader tests/unit_mysql
+
+unit: $(UNIT_BINARIES)
 
 tests/unit_core: $(TEST_OBJECTS)
 	$(CXX) $(CXXFLAGS) $^ -o $@ -pthread
@@ -49,6 +53,21 @@ LUA_TEST_OBJECTS = $(addsuffix .o,$(basename $(LUA_TEST_SOURCES)))
 tests/unit_lua_bindings: $(LUA_TEST_OBJECTS)
 	$(CXX) $(CXXFLAGS) $^ -o $@ -pthread -llua5.1
 
+# ScriptLoader, run against a real Lua 5.1 interpreter.
+SCRIPT_TEST_SOURCES = tests/unit_scriptloader.cpp $(SCRIPTING) common/Logger.cpp
+SCRIPT_TEST_OBJECTS = $(addsuffix .o,$(basename $(SCRIPT_TEST_SOURCES)))
+
+tests/unit_scriptloader: $(SCRIPT_TEST_OBJECTS)
+	$(CXX) $(CXXFLAGS) $^ -o $@ -pthread -llua5.1
+
+# The MySQL wrapper. Building needs only libmysqlclient; running needs a
+# database (see tests/unit_mysql.cpp).
+MYSQL_TEST_SOURCES = tests/unit_mysql.cpp $(STORAGE) common/Logger.cpp
+MYSQL_TEST_OBJECTS = $(addsuffix .o,$(basename $(MYSQL_TEST_SOURCES)))
+
+tests/unit_mysql: $(MYSQL_TEST_OBJECTS)
+	$(CXX) $(CXXFLAGS) $^ -o $@ -pthread -lmysqlclient
+
 %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
@@ -57,16 +76,15 @@ tests/unit_lua_bindings: $(LUA_TEST_OBJECTS)
 
 
 clean:
-	rm -f $(OBJECTS) $(TEST_OBJECTS) $(LUA_TEST_OBJECTS) $(EXECUTABLE) tests/unit_core \
-	      tests/unit_lua_bindings
+	rm -f $(OBJECTS) $(TEST_OBJECTS) $(LUA_TEST_OBJECTS) $(SCRIPT_TEST_OBJECTS) \
+	      $(MYSQL_TEST_OBJECTS) $(EXECUTABLE) $(UNIT_BINARIES)
 
 .PHONY: all unit clean
 
 # Static analysis with the repo's .clang-tidy (vendored sha1/base64 skipped).
 TIDY_SOURCES = $(filter-out protocols/rfc_6455/sha1/% protocols/rfc_6455/base64/%,$(SOURCES)) \
                tests/unit_core.cpp $(CORE_TESTS) tests/fakes.cpp tests/unit_lua_bindings.cpp \
-               protocols/rfc_6455/unit_protocol.cpp \
-               scriptloader/unit_scriptloader.cc mysql/unit_mysql.cpp
+               tests/unit_scriptloader.cpp tests/unit_mysql.cpp
 
 # CI runs `make tidy TIDY_FLAGS=--warnings-as-errors=*` so any finding fails.
 CLANG_TIDY ?= clang-tidy

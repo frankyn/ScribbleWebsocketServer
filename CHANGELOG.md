@@ -41,6 +41,9 @@ read **Behaviour changes** before upgrading.
 - An end-to-end WebSocket suite against a live server (#28) and a browser
   chat client with a self-test (#13).
 - clang-tidy runs on every pull request (#31).
+- All unit tests live in `src/tests/` and build with `make -C src unit`; the
+  RFC 6455 tests run as part of `unit_core`, and the per-folder test
+  Makefiles are gone (#61).
 - The sample script counts heartbeats so tests can check that `onBeat`
   runs (#32).
 

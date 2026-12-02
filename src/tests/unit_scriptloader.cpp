@@ -1,17 +1,17 @@
 /*
     Unit tests for ScriptLoader, run against a real Lua 5.1 interpreter.
-    The scripts test.lua, test2.lua and testlib.lua sit next to this file,
-    so run the binary from src/scriptloader/.
+    The test scripts are in tests/scripts/, and the JSON library is the
+    server's own lualibs/json.lua, so run the binary from src/.
 
-    Build and run from src/scriptloader/:
-        make unit && ./unit_scriptloader
+    Build and run from src/:
+        make unit && ./tests/unit_scriptloader
 */
 #include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
 
-#include "ScriptLoader.h"
+#include "../scriptloader/ScriptLoader.h"
 #include "../common/Logger.h"
 
 using namespace scribble;
@@ -58,11 +58,11 @@ int recordTestCall(lua_State *state) {
     return 0;
 }
 
-// A loader with test() bound and testlib.lua (dkjson) loaded.
+// A loader with test() bound and lualibs/json.lua (dkjson) loaded.
 void prepare(ScriptLoader &loader) {
     testCalls.clear();
     loader.addProc(recordTestCall, nullptr, "test");
-    CHECK(loader.loadLib("testlib.lua") == 0);
+    CHECK(loader.loadLib("lualibs/json.lua") == 0);
 }
 }  // namespace
 
@@ -72,13 +72,13 @@ void loadsScriptAndLibraryFiles() {
     ScriptLoader loader;
     prepare(loader);
 
-    CHECK(loader.load("test.lua") == 0);
+    CHECK(loader.load("tests/scripts/test.lua") == 0);
 }
 
 void callPassesArgumentsAndLibraryIsAvailable() {
     ScriptLoader loader;
     prepare(loader);
-    loader.load("test.lua");
+    loader.load("tests/scripts/test.lua");
     SLArg args;
     args.emplace_back("HELLO");
     args.emplace_back("Hello");
@@ -95,12 +95,12 @@ void callPassesArgumentsAndLibraryIsAvailable() {
 void reloadKeepsGlobalState() {
     ScriptLoader loader;
     prepare(loader);
-    loader.load("test.lua");
+    loader.load("tests/scripts/test.lua");
     loader.call("onMessage", SLArg{"HELLO", "Hello"});
 
     // Loading new code into the same loader keeps the globals set so far,
     // so a channel's script can be updated without losing its state.
-    CHECK(loader.load("test2.lua") == 0);
+    CHECK(loader.load("tests/scripts/test2.lua") == 0);
     CHECK(loader.loadText("test(global_test_var)") == 0);
 
     CHECK(testCalls.back() == "ONMESSAGE");
@@ -111,7 +111,7 @@ void callReportsRuntimeErrors() {
     Logger::Instance()->setSink(&sink);
     ScriptLoader loader;
     prepare(loader);
-    loader.load("test2.lua");
+    loader.load("tests/scripts/test2.lua");
 
     // check() calls test("hello"), then the undefined sdf().
     loader.call("check");

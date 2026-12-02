@@ -15,8 +15,17 @@ $ sudo apt-get install liblua5.1-0-dev libmysqlclient-dev
 ```
 $ cd src
 $ make            # builds ./Scribble
-$ make unit       # builds ./tests/unit_core (no database needed)
+$ make unit       # builds every test binary in ./tests
 ```
+
+All tests are in `src/tests/`; run them from `src/`:
+
+| Binary | Covers | Needs |
+|---|---|---|
+| `./tests/unit_core` | core components and RFC 6455 framing | nothing |
+| `./tests/unit_lua_bindings` | Lua bindings for channel actions | Lua 5.1 |
+| `./tests/unit_scriptloader` | the Lua script loader | Lua 5.1 |
+| `./tests/unit_mysql` | the MySQL wrapper | a MySQL server: set `TEST_HOST`, `TEST_USER`, `TEST_DATABASE` and `TEST_PASS` |
 
 # Static analysis
 
@@ -56,7 +65,7 @@ which kind of test broke:
 
 | Workflow | File | Runs |
 |---|---|---|
-| Unit tests | `.github/workflows/unit-tests.yml` | `unit_core`, the RFC 6455, script loader and MySQL unit tests |
+| Unit tests | `.github/workflows/unit-tests.yml` | every binary from `make unit` (`unit_core`, Lua bindings, script loader, MySQL) |
 | End-to-end tests | `.github/workflows/e2e.yml` | builds the server, then `tests/e2e.py` and the browser self-test against it |
 
 # End-to-end tests
