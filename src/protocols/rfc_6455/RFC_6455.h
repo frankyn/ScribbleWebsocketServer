@@ -20,19 +20,11 @@ public:
     // WSHandshake
     int handshake(const std::string &input, WSAttributes *response) override;
 
-    // WSFrameCodec
-    unsigned long packetRealLength(const std::string &) override;
-
-    int packetComplete(const std::string &input) override;
-    WSOpcode packetOpcode(const std::string &input) override;
-    std::string decode(const std::string &input) override;
+    // WSFrameCodec. parseFrame reads frames as a server: unmasked frames,
+    // reserved bits or opcodes, and fragmented or oversized control frames
+    // are errors.
+    WSParse parseFrame(std::string_view input, WSFrame &frame, size_t &consumed) override;
     std::string encode(const std::string &input, WSOpcode opcode = WSOpcode::Text) override;
-
-    // RFC 6455 frame helpers
-    void packetLength(const std::string &input, WSPacketLength *);
-
-    int packetFragmented(const std::string &input);
-    int hasMask(const std::string &input);
 };
 
 class RFC_6455_Factory : public WSProtocolFactory {

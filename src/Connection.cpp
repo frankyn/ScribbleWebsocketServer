@@ -72,19 +72,71 @@ void Connection::appendIncoming(const std::string &data) {
 }
 
 size_t Connection::bufferedBytes() const {
-    return buffer.size();
+    return buffer.size() - readPos + messagePayload.size();
+}
+
+bool Connection::protocolError() const {
+    return failed;
+}
+
+void Connection::compact() {
+    if (readPos > 0) {
+        buffer.erase(0, readPos);
+        readPos = 0;
+    }
 }
 
 bool Connection::nextMessage(IncomingMessage &message) {
-    unsigned long msgLength = protocol->packetRealLength(buffer);
-    if (msgLength == 0 || !protocol->packetComplete(buffer)) {
-        return false;
+    while (!failed) {
+        WSFrame frame;
+        size_t consumed = 0;
+        WSParse result = protocol->parseFrame(std::string_view(buffer).substr(readPos), frame, consumed);
+        if (result == WSParse::Incomplete) {
+            compact();
+            return false;
+        }
+        if (result == WSParse::Error) {
+            break;
+        }
+        readPos += consumed;
+        switch (frame.opcode) {
+        case WSOpcode::Close:
+        case WSOpcode::Ping:
+        case WSOpcode::Pong:
+            // Control frames may arrive between fragments (RFC 6455 5.4).
+            message.opcode = frame.opcode;
+            message.payload = std::move(frame.payload);
+            return true;
+        case WSOpcode::Continuation:
+            if (!inMessage) {
+                failed = true;  // nothing to continue
+                continue;
+            }
+            messagePayload += frame.payload;
+            break;
+        default:
+            if (inMessage) {
+                failed = true;  // new message before the last one finished
+                continue;
+            }
+            inMessage = true;
+            messageOpcode = frame.opcode;
+            messagePayload = std::move(frame.payload);
+            break;
+        }
+        if (frame.fin) {
+            inMessage = false;
+            message.opcode = messageOpcode;
+            message.payload = std::move(messagePayload);
+            messagePayload.clear();
+            return true;
+        }
     }
-    std::string packet = buffer.substr(0, msgLength);
-    buffer = buffer.substr(msgLength);
-    message.opcode = protocol->packetOpcode(packet);
-    message.payload = protocol->decode(packet);
-    return true;
+    failed = true;
+    buffer.clear();
+    readPos = 0;
+    messagePayload.clear();
+    return false;
 }
 
 }  // namespace scribble

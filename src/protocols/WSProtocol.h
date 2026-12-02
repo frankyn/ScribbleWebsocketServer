@@ -1,6 +1,7 @@
-#include <string>
+#include <cstddef>
 #include <memory>
-#include <iostream>
+#include <string>
+#include <string_view>
 
 #ifndef WSPROTOCOL_HEADER
 #define WSPROTOCOL_HEADER
@@ -21,27 +22,22 @@ namespace scribble {
                 : -1 - incorrect protocol input
 
     WSFrameCodec:
-        unsigned long packetRealLength ( input ):
-            Length of the first complete message in input (all fragments), or
-            0 if input does not yet hold a complete message.
-
-        int packetComplete ( input ):
-            Non-zero when input starts with a complete message.
-
-        WSOpcode packetOpcode ( input ):
-            Type of the complete message at the start of input (the opcode of
-            its first frame): text, binary or a control frame.
-
-        string decode ( input ):
-            Decodes one complete message received from a client.
+        WSParse parseFrame ( input, frame, consumed ):
+            Reads one frame sent by a client from the start of input.
+                Frame      - `frame` holds it (payload unmasked) and
+                             `consumed` its size in bytes
+                Incomplete - more bytes are needed
+                Error      - input breaks the protocol; the connection
+                             must be closed
+            Joining fragments into messages is left to the caller, so
+            control frames that arrive between fragments are seen on
+            their own.
 
         string encode ( input, opcode ):
             Encodes a message from the server for a client (text by default).
 
     WSProtocol combines both: a connection needs one object that can
-    perform the handshake and then frame messages. Frame-parsing helpers
-    (masks, fragments, header lengths) are implementation details of each
-    protocol and are not part of these interfaces.
+    perform the handshake and then frame messages.
 */
 // Frame opcodes (RFC 6455 section 5.2). Close, Ping and Pong are control
 // frames: the server answers them and never passes them to a channel script.
@@ -60,11 +56,14 @@ struct WSAttributes {
     std::string response;
 };
 
-struct WSPacketLength {
-    unsigned long packetLen;
-    unsigned long length;
-    unsigned payloadOffset;
+// One frame read from a client.
+struct WSFrame {
+    bool fin = true;  // last frame of its message
+    WSOpcode opcode = WSOpcode::Text;
+    std::string payload;
 };
+
+enum class WSParse { Incomplete, Frame, Error };
 
 class WSHandshake {
 public:
@@ -77,10 +76,7 @@ class WSFrameCodec {
 public:
     virtual ~WSFrameCodec() {}
 
-    virtual int packetComplete(const std::string &input) = 0;
-    virtual unsigned long packetRealLength(const std::string &) = 0;
-    virtual WSOpcode packetOpcode(const std::string &input) = 0;
-    virtual std::string decode(const std::string &input) = 0;
+    virtual WSParse parseFrame(std::string_view input, WSFrame &frame, size_t &consumed) = 0;
     virtual std::string encode(const std::string &input, WSOpcode opcode = WSOpcode::Text) = 0;
 };
 
