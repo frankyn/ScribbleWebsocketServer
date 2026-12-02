@@ -87,7 +87,6 @@ void Channel::Execute() {
             Log("Channel " + this->name + " stopped: epoll_wait failed: " + errnoMessage());
             return;
         }
-
         // Removals requested from onBeat/onConnect are also applied here
         // when no file descriptor became ready.
         StateGuard guard(stateLock);
@@ -189,18 +188,15 @@ void Channel::addConnection(Connection *conn) {
         rejectConnection(conn);
         return;
     }
-
     epoll_event ev{};
     ev.events = EPOLLIN | EPOLLET;
     ev.data.ptr = conn;
-
     if (epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev) == -1) {
         Log(getName() + ": unable to watch connection: " + errnoMessage());
         conn->close();
         delete conn;
         return;
     }
-
     connections.insert(std::pair<std::string, Connection *>(conn->getID(), conn));
     SLArg args;
     args.push_back(conn->getID());

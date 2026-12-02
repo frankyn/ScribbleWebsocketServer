@@ -53,7 +53,6 @@ public:
 
 private:
     void Setup();
-
     void Execute();
 
     ServerConfig config;

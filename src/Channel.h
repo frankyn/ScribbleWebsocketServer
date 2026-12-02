@@ -63,7 +63,6 @@ private:
     void Setup();
 
     void Execute();
-
     void readFrom(Connection *);
     void dispatchMessages(Connection *);
     void removeConnection(const std::string &connectionID);

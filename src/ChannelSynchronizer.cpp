@@ -27,7 +27,6 @@ bool ChannelSynchronizer::sync() {
         Log("Listener: unable to load channels");
         return false;
     }
-
     for (const ChannelRecord &record : records) {
         ManagedChannel *existing = registry.find(record.channel);
         if (existing) {
@@ -37,7 +36,6 @@ bool ChannelSynchronizer::sync() {
             }
             continue;
         }
-
         ManagedChannel *channel = nullptr;
         try {
             channel = factory.create(record);

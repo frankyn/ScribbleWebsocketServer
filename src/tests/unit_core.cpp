@@ -48,53 +48,63 @@ static ChannelSynchronizer::Clock::time_point at(int seconds) {
     return ChannelSynchronizer::Clock::time_point(std::chrono::seconds(seconds));
 }
 
-class ThrowingChannelFactory : public ChannelFactory {
-public:
-    ManagedChannel *create(const ChannelRecord &) {
-        throw std::runtime_error("no epoll for you");
-    }
-};
-
 #define RUN(test) do { test(); std::cout << "PASS " #test << std::endl; } while (0)
 
 // ---- Tests ---------------------------------------------------------------
 
-class CountingThread : public ThreadClass {
-public:
-    CountingThread() : setups(0), loops(0) {}
-
-    ~CountingThread() { RequestStop(); Wait(); }
-
-    std::atomic<int> setups, loops;
-
-private:
-    void Setup() { ++setups; }
-
-    void Execute() {
-        while (!StopRequested()) {
-            ++loops;
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-    }
-};
-
-void threadClassStartsAndStops() {
+void threadStartRunsSetupThenExecute() {
     CountingThread worker;
-    assert(worker.Start());
-    assert(!worker.Start());  // already started
+
+    bool started = worker.Start();
     while (worker.loops == 0) {
         std::this_thread::yield();
     }
-    assert(worker.setups == 1);
-    worker.RequestStop();
-    worker.Wait();
-    assert(!worker.IsRunning());
-    worker.Wait();  // second join is a no-op
 
-    // A stopped thread can be started again.
-    assert(worker.Start());
+    assert(started);
+    assert(worker.setups == 1);
+}
+
+void threadStartFailsWhileRunning() {
+    CountingThread worker;
+    worker.Start();
+
+    bool startedAgain = worker.Start();
+
+    assert(!startedAgain);
+}
+
+void threadStopsWhenRequested() {
+    CountingThread worker;
+    worker.Start();
+
     worker.RequestStop();
     worker.Wait();
+
+    assert(!worker.IsRunning());
+}
+
+void threadSecondWaitIsNoOp() {
+    CountingThread worker;
+    worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    worker.Wait();
+
+    assert(!worker.IsRunning());
+}
+
+void threadCanStartAgainAfterStopping() {
+    CountingThread worker;
+    worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    bool restarted = worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    assert(restarted);
     assert(worker.setups == 2);
 }
 
@@ -432,9 +442,11 @@ void synchronizerSkipsChannelsThatFailToCreate() {
     ThrowingChannelFactory factory;
     ChannelRegistry registry;
     ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
-
     source.put(1, "Chat", "chat", "v1");
-    assert(sync.sync());  // the source was read; the bad channel is skipped
+
+    bool synced = sync.sync();
+
+    assert(synced);  // the source was read; the bad channel is skipped
     assert(registry.size() == 0);
 }
 
@@ -450,7 +462,8 @@ void selectorRoutesConnectionToRequestedChannel() {
     selector.handle(fds[0]);
 
     assert(directory.routed.size() == 1);
-    assert(directory.routed[0].first == "chat");
+    const auto &[channel, connection] = directory.routed[0];
+    assert(channel == "chat");
     ::close(fds[1]);
 }
 
@@ -584,7 +597,11 @@ int main() {
     Logger::Instance()->setSink(&quiet);
     RUN(loggerWritesToInjectedSink);
     Logger::Instance()->setSink(&quiet);
-    RUN(threadClassStartsAndStops);
+    RUN(threadStartRunsSetupThenExecute);
+    RUN(threadStartFailsWhileRunning);
+    RUN(threadStopsWhenRequested);
+    RUN(threadSecondWaitIsNoOp);
+    RUN(threadCanStartAgainAfterStopping);
     RUN(connectionQueueHandsOffInOrder);
     RUN(connectionQueuePopTimesOutWhenEmpty);
     RUN(connectionQueueWakesWaitingConsumer);

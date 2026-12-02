@@ -28,7 +28,6 @@ bool Server::start() {
     }
     listenerSocket.setTimeout(listenerSocket.getSocket(), ACCEPT_TIMEOUT_SECONDS, 0);
     Log("Listener: Starting");
-
     return Start();
 }
 
@@ -55,7 +54,6 @@ void Server::Execute() {
     while (!StopRequested()) {
         //Check for updated scripts and new channels.
         synchronizer.syncIfDue();
-
         //Call doBeat to tell LUA Scripts to call onBeat
         registry.beatAll();
         int incomingFD = listenerSocket.accept();
