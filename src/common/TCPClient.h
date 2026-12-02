@@ -7,7 +7,7 @@ class TCPClient : public SocketClass {
 public:
     TCPClient();
     TCPClient(int);
-    ~TCPClient();
+    ~TCPClient() override;
     int connect(const char *, const char *);
     int recv(void *, size_t len, int flags = 0);
     int send(const void *, size_t len);

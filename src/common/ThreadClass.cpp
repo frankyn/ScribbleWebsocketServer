@@ -1,12 +1,13 @@
 #include "ThreadClass.h"
 #include <system_error>
+#include <utility>
 
 bool ThreadClass::Start() {
     if (thread.joinable()) {
         return false;
     }
     try {
-        thread = std::jthread([this](std::stop_token token) { Run(token); });
+        thread = std::jthread([this](std::stop_token token) { Run(std::move(token)); });
     } catch (const std::system_error &e) {
         Log("Thread: unable to start thread: " + std::string(e.what()));
         return false;
@@ -34,7 +35,7 @@ bool ThreadClass::IsRunning() const {
 
 void ThreadClass::Run(std::stop_token token) {
     // Stored by the worker thread itself, which is the only reader.
-    stopToken = token;
+    stopToken = std::move(token);
     running = true;
     Setup();
     Execute();

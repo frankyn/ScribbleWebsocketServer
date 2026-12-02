@@ -6,20 +6,15 @@
 class TCPListener : public SocketClass {
 public:
     TCPListener();
-
-    ~TCPListener();
-
+    ~TCPListener() override;
     void resetPort(int);
-
     bool bind(int);
-
     bool listen(int);
-
     int accept();
 
 private:
     int portNumber, queueList;
-    bool isBinded, isListening;
+    bool isBinded{false}, isListening{false};
 };
 
 #endif

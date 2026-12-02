@@ -4,10 +4,8 @@ ScriptLoader::ScriptLoader() {
     luaL_openlibs(m_state);
 }
 
-ScriptLoader::~ScriptLoader() {
-    //Lua_State is closed by the container class.
-    //Look at the header file.
-}
+//Lua_State is closed by the container class (see the header file).
+ScriptLoader::~ScriptLoader() = default;
 
 // Logs the error message on top of the Lua stack and pops it, so failed
 // calls do not grow the stack.
@@ -24,7 +22,7 @@ int ScriptLoader::reportError(int err_num, const std::string &context) {
     return err_num;
 }
 
-int ScriptLoader::load(std::string filename) {
+int ScriptLoader::load(const std::string &filename) {
     Log("ScriptLoader: LOAD " + filename);
     int err_num = luaL_loadfile(m_state, filename.c_str());
     if (err_num == 0) {
@@ -34,7 +32,7 @@ int ScriptLoader::load(std::string filename) {
     return 0;
 }
 
-int ScriptLoader::loadText(std::string script) {
+int ScriptLoader::loadText(const std::string &script) {
     Log("ScriptLoader: SCRIPT [Not provided due to length]");
     int err_num = luaL_loadstring(m_state, script.c_str());
     if (err_num == 0) {
@@ -44,7 +42,7 @@ int ScriptLoader::loadText(std::string script) {
     return 0;
 }
 
-int ScriptLoader::loadLib(std::string filename) {
+int ScriptLoader::loadLib(const std::string &filename) {
     Log("ScriptLoader: LOAD LIB " + filename);
     reportError(luaL_dofile(m_state, filename.c_str()), "LOAD LIB ERROR");
     return 0;
@@ -52,77 +50,65 @@ int ScriptLoader::loadLib(std::string filename) {
 
 int ScriptLoader::addProc(lua_CFunction fn,
                           void *arg,
-                          const std::string fn_name) {
+                          const std::string &fn_name) {
     Log("ScriptLoader: REGISTER " + fn_name);
     lua_pushlightuserdata(m_state, arg);
     lua_pushcclosure(m_state, fn, 1);
     lua_setglobal(m_state, fn_name.c_str());
-
     return 1;
 }
 
-void ScriptLoader::call(std::string func_name) {
+void ScriptLoader::call(const std::string &func_name) {
     call(func_name, SLArg());
 }
 
-void ScriptLoader::call(std::string func_name, SLArg args) {
+void ScriptLoader::call(const std::string &func_name, const SLArg &args) {
     Log("ScriptLoader: CALL " + func_name + (args.empty() ? "" : " (..args..)"));
-
     lua_getglobal(m_state, func_name.c_str());
-
-    for (SLArg::iterator it = args.begin(); it != args.end(); ++it) {
-        lua_pushstring(m_state, it->c_str());
+    for (auto & arg : args) {
+        lua_pushstring(m_state, arg.c_str());
     }
-
-    reportError(lua_pcall(m_state, args.size(), 0, 0), "CALL ERROR");
+    reportError(lua_pcall(m_state, static_cast<int>(args.size()), 0, 0), "CALL ERROR");
 }
 
-void ScriptLoader::focusVar(std::string var_name) {
+void ScriptLoader::focusVar(const std::string &var_name) {
     lua_getglobal(m_state, var_name.c_str());
-
     if (!lua_istable(m_state, -1)) {
         Log("ScriptLoader: Value not found");
     }
 }
 
-std::string ScriptLoader::getTableValue_str(std::string key) {
+std::string ScriptLoader::getTableValue_str(const std::string &key) {
     std::string result;
     lua_pushstring(m_state, key.c_str());
     lua_gettable(m_state, -2);  /* get Table[key] */
-
     if (!lua_isstring(m_state, -1)) {
         Log ("ScriptLoader: value not a string");
     } else {
         result = lua_tostring(m_state, -1);
     }
     lua_pop(m_state, 1);  /* remove value */
-
     return result;
 }
 
-int ScriptLoader::getTableValue_int(std::string key) {
+int ScriptLoader::getTableValue_int(const std::string &key) {
     int result = -1;
-
     lua_pushstring(m_state, key.c_str());
     lua_gettable(m_state, -2);  /* get Table[key] */
-
     if (!lua_isnumber(m_state, -1)) {
         Log ("ScriptLoader: value not a number");
     } else {
-        result = lua_tonumber(m_state, -1);
+        result = static_cast<int>(lua_tonumber(m_state, -1));
     }
     lua_pop(m_state, 1);  /* remove value */
-
     return result;
 }
 
-int ScriptLoader::getValue_int(std::string key) {
+int ScriptLoader::getValue_int(const std::string &key) {
     focusVar(key);
-
     if (!lua_isnumber(m_state, -1)) {
         Log("ScriptLoader: value not a number");
         return -1;
     }
-
-    return lua_tonumber(m_state, -1);
+    return static_cast<int>(lua_tonumber(m_state, -1));
 }

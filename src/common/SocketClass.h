@@ -31,7 +31,7 @@ protected:
 
     //void udpSocket ( );
     //void udpSocket ( int int );
-    int socketDesc;
+    int socketDesc{-1};
     socklen_t tempLen;
     sockaddr tempInfo;
     sockaddr_in info;

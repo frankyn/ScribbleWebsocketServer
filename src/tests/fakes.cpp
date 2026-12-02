@@ -57,7 +57,7 @@ void CountingThread::Execute() {
     }
 }
 
-void RecordingScript::call(std::string function, SLArg args) {
+void RecordingScript::call(const std::string &function, const SLArg &args) {
     std::lock_guard<std::mutex> guard(lock);
     std::string line = function;
     for (const std::string &arg : args) {

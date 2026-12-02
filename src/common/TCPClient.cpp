@@ -1,5 +1,6 @@
 #include <cerrno>
 #include "TCPClient.h"
+#include <memory>
 
 TCPClient::TCPClient() : isConnected(false) {
 }
@@ -9,8 +10,7 @@ TCPClient::TCPClient(int desc) {
     isConnected = true;
 }
 
-TCPClient::~TCPClient() {
-}
+TCPClient::~TCPClient() = default;
 
 void *TCPClient::get_in_addr(struct sockaddr *sa) {
     if (sa->sa_family == AF_INET) {
@@ -20,37 +20,34 @@ void *TCPClient::get_in_addr(struct sockaddr *sa) {
 }
 
 int TCPClient::connect(const char *ip, const char *port) {
-    int rv;
-    char s[INET6_ADDRSTRLEN];
-    addrinfo hints{}, *servinfo, *p;
-    try {
-        hints.ai_family = AF_UNSPEC;
-        hints.ai_socktype = SOCK_STREAM;
-        if ((rv = getaddrinfo(ip, port, &hints, &servinfo)) != 0) {
-            throw "getaddrinfo: " + std::string(gai_strerror(rv));
-        }
-        // loop through all the results and connect to the first we can
-        for (p = servinfo; p != NULL; p = p->ai_next) {
-            if (tcpSocket(p->ai_family, p->ai_protocol) == -1) {
-                continue;
-            }
-            if (::connect(socketDesc, p->ai_addr, p->ai_addrlen) == -1) {
-                continue;
-            }
-            break;
-        }
-        if (p == NULL) {
-            throw LogString("failed to connect");
-        }
-        inet_ntop(p->ai_family, get_in_addr(p->ai_addr), s, sizeof s);
-        freeaddrinfo(servinfo); // all done with this structure
-    } catch (LogString e) {
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo *found = nullptr;
+    int rv = getaddrinfo(ip, port, &hints, &found);
+    if (rv != 0) {
+        Log("Socket: getaddrinfo: " + std::string(gai_strerror(rv)));
+        return 0;
     }
+    // Freed on every return path.
+    std::unique_ptr<addrinfo, void (*)(addrinfo *)> servinfo(found, freeaddrinfo);
+    // loop through all the results and connect to the first we can
+    for (addrinfo *p = servinfo.get(); p != nullptr; p = p->ai_next) {
+        if (tcpSocket(p->ai_family, p->ai_protocol) == -1) {
+            continue;
+        }
+        if (::connect(socketDesc, p->ai_addr, p->ai_addrlen) == 0) {
+            isConnected = true;
+            return 1;
+        }
+        close();  // don't leak the socket from a failed attempt
+    }
+    Log("Socket: failed to connect");
     return 0;
 }
 
 int TCPClient::recv(void *buffer, size_t len, int flags) {
-    return ::recv(socketDesc, buffer, len, flags);
+    return static_cast<int>(::recv(socketDesc, buffer, len, flags));
 }
 
 int TCPClient::send(const void *buffer, size_t len) {
@@ -69,5 +66,5 @@ int TCPClient::send(const void *buffer, size_t len) {
         }
         sent += n;
     }
-    return static_cast<int>(sent);
+    return static_cast<int>(sent);  // callers send single frames, far below INT_MAX
 }

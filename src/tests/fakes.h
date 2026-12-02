@@ -110,11 +110,11 @@ private:
 // channel thread and read from the test thread, so it locks.
 class RecordingScript : public ScriptEngine {
 public:
-    int loadText(std::string) { return 0; }
+    int loadText(const std::string &) override { return 0; }
 
-    void call(std::string function) { call(function, SLArg()); }
+    void call(const std::string &function) override { call(function, SLArg()); }
 
-    void call(std::string function, SLArg args);
+    void call(const std::string &function, const SLArg &args) override;
 
     // Payloads of the onMessage calls, in order.
     std::vector<std::string> messages();
