@@ -20,6 +20,8 @@
 #include "../ChannelRegistry.h"
 #include "../ChannelSynchronizer.h"
 #include "../Connection.h"
+#include "../ConnectionQueue.h"
+#include "../Console.h"
 #include "../protocols/rfc_6455/RFC_6455.h"
 #include "../common/Logger.h"
 #include "fakes.h"
@@ -29,6 +31,39 @@
 #define RUN(test) do { test(); std::cout << "PASS " #test << std::endl; } while (0)
 
 // ---- Tests ---------------------------------------------------------------
+
+void connectionQueueHandsOffInOrder() {
+    ConnectionQueue queue;
+    queue.push(7);
+    queue.push(9);
+    int first = 0, second = 0;
+
+    bool poppedFirst = queue.pop(first, 10);
+    bool poppedSecond = queue.pop(second, 10);
+
+    assert(poppedFirst && first == 7);
+    assert(poppedSecond && second == 9);
+}
+
+void connectionQueuePopTimesOutWhenEmpty() {
+    ConnectionQueue queue;
+    int desc = 0;
+
+    bool popped = queue.pop(desc, 10);
+
+    assert(!popped);
+}
+
+void connectionQueueWakesWaitingConsumer() {
+    ConnectionQueue queue;
+    int received = 0;
+    std::thread consumer([&] { queue.pop(received, 2000); });
+
+    queue.push(42);
+    consumer.join();
+
+    assert(received == 42);
+}
 
 void registryAddAcceptsNewKey() {
     ChannelRegistry registry;
@@ -224,6 +259,56 @@ void synchronizerSyncsAfterIntervalElapses() {
     assert(factory.created.size() == 2);
 }
 
+void consoleRunsRegisteredCommands() {
+    std::istringstream in("connected quit");
+    std::ostringstream out;
+    Console console(in, out);
+    int calls = 0;
+    console.addCommand("connected", "connected user count",
+                       [&calls](std::ostream &o) { ++calls; o << "Connected: 3\n"; });
+
+    console.run();
+
+    assert(calls == 1);
+    assert(out.str().find("Connected: 3") != std::string::npos);
+}
+
+void consoleStopsReadingAtQuit() {
+    std::istringstream in("quit connected");
+    std::ostringstream out;
+    Console console(in, out);
+    int calls = 0;
+    console.addCommand("connected", "connected user count",
+                       [&calls](std::ostream &) { ++calls; });
+
+    console.run();
+
+    assert(calls == 0);  // input after quit is not read
+}
+
+void consoleRejectsUnknownCommands() {
+    std::istringstream in("bogus quit");
+    std::ostringstream out;
+    Console console(in, out);
+
+    console.run();
+
+    assert(out.str().find("'bogus' not a valid command") != std::string::npos);
+}
+
+void consoleHelpListsCommands() {
+    std::istringstream in("help quit");
+    std::ostringstream out;
+    Console console(in, out);
+    console.addCommand("connected", "connected user count", [](std::ostream &) {});
+
+    console.run();
+
+    std::string text = out.str();
+    assert(text.find("connected - connected user count") != std::string::npos);
+    assert(text.find("quit - exit program") != std::string::npos);
+}
+
 void loggerWritesToInjectedSink() {
     MemoryLogSink sink;
     Logger::Instance()->setSink(&sink);
@@ -240,6 +325,9 @@ int main() {
     Logger::Instance()->setSink(&quiet);
     RUN(loggerWritesToInjectedSink);
     Logger::Instance()->setSink(&quiet);
+    RUN(connectionQueueHandsOffInOrder);
+    RUN(connectionQueuePopTimesOutWhenEmpty);
+    RUN(connectionQueueWakesWaitingConsumer);
     RUN(registryAddAcceptsNewKey);
     RUN(registryAddRejectsDuplicateKey);
     RUN(registryRouteRejectsUnknownChannel);
@@ -255,6 +343,10 @@ int main() {
     RUN(synchronizerSyncsOnFirstDueCheck);
     RUN(synchronizerSkipsSyncBeforeIntervalElapses);
     RUN(synchronizerSyncsAfterIntervalElapses);
+    RUN(consoleRunsRegisteredCommands);
+    RUN(consoleStopsReadingAtQuit);
+    RUN(consoleRejectsUnknownCommands);
+    RUN(consoleHelpListsCommands);
     Logger::Instance()->setSink(NULL);
     std::cout << "All core tests passed" << std::endl;
     return 0;

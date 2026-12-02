@@ -35,10 +35,12 @@ MAKEALL: $(BUILDDIRS)
 COMMON = common/Logger.cpp common/SocketClass.cpp common/TCPClient.cpp
 PROTOCOL = protocols/rfc_6455/RFC_6455.cpp protocols/rfc_6455/sha1/sha1.cpp \
            protocols/rfc_6455/base64/base64.c
-TEST_SOURCES = tests/unit_core.cpp tests/fakes.cpp Connection.cpp ChannelRegistry.cpp \
-               ChannelSynchronizer.cpp DatabaseChannelSource.cpp $(COMMON) $(PROTOCOL)
+TEST_SOURCES = tests/unit_core.cpp tests/fakes.cpp Connection.cpp ConnectionQueue.cpp \
+               ChannelRegistry.cpp ChannelSynchronizer.cpp DatabaseChannelSource.cpp \
+               Console.cpp $(COMMON) $(PROTOCOL)
 
-unit: tests/unit_core
+# ServerConfig.o is compiled (not linked) so it is checked before main uses it.
+unit: tests/unit_core ServerConfig.o
 
 tests/unit_core: $(TEST_SOURCES)
 	$(CC) -Wall -g -std=c++11 -pthread $(TEST_SOURCES) -o $@
