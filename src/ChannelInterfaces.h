@@ -80,6 +80,10 @@ class ChannelDirectory {
 public:
     virtual ~ChannelDirectory() = default;
 
+    // Whether a channel with this key exists, so unknown channels can be
+    // refused before the connection is upgraded.
+    virtual bool exists(const std::string &channel) = 0;
+
     // Hands the connection to the channel and returns true, or returns false
     // (caller keeps ownership) if no such channel exists.
     virtual bool route(const std::string &channel, Connection *connection) = 0;

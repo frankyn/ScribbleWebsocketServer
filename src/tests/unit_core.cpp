@@ -330,6 +330,18 @@ void registryAddRejectsDuplicateKey() {
     CHECK(registry.size() == 1);
 }
 
+void registryExistsReportsOnlyKnownChannels() {
+    ChannelRegistry registry;
+    ChannelRecord record = {1, "Chat", "chat", "-- lua"};
+    registry.add("chat", new FakeChannel(record));
+
+    bool chatExists = registry.exists("chat");
+    bool missingExists = registry.exists("missing");
+
+    CHECK(chatExists);
+    CHECK(!missingExists);
+}
+
 void registryRouteRejectsUnknownChannel() {
     ChannelRegistry registry;
     ChannelRecord record = {1, "Chat", "chat", "-- lua"};
@@ -549,6 +561,44 @@ void selectorAnswersHandshakeWithSwitchingProtocols() {
     ::close(fds[1]);
 }
 
+void selectorAnswersUnknownChannelWith404() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    directory.known = false;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+    std::string response = readAll(fds[1]);
+
+    CHECK(response.find("HTTP/1.1 404 Not Found") == 0);
+    CHECK(response.find("101") == std::string::npos);
+    ::close(fds[1]);
+}
+
+void selectorClosesUnknownChannelWithoutRouting() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    directory.known = false;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+    readAll(fds[1]);  // the 404 response
+    char byte;
+    ssize_t received = ::recv(fds[1], &byte, 1, 0);
+
+    CHECK(directory.routed.empty());
+    CHECK(received == 0);  // peer closed
+    ::close(fds[1]);
+}
+
 void selectorRoutesNothingWhenDirectoryRejects() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -565,6 +615,7 @@ void selectorRoutesNothingWhenDirectoryRejects() {
     ::close(fds[1]);
 }
 
+// The channel existed when checked but was gone by the time of routing.
 void selectorClosesUnroutableConnections() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -885,6 +936,8 @@ int main() {
     RUN(synchronizerSkipsChannelsThatFailToCreate);
     RUN(selectorRoutesConnectionToRequestedChannel);
     RUN(selectorAnswersHandshakeWithSwitchingProtocols);
+    RUN(selectorAnswersUnknownChannelWith404);
+    RUN(selectorClosesUnknownChannelWithoutRouting);
     RUN(selectorRoutesNothingWhenDirectoryRejects);
     RUN(selectorClosesUnroutableConnections);
     RUN(selectorTimesOutSilentClients);

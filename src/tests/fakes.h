@@ -85,11 +85,20 @@ public:
     FakeDirectory()  = default;
 
     ~FakeDirectory() override;
+    bool exists(const std::string &) override { return known; }
     bool route(const std::string &channel, Connection *connection) override;
 
-    // route() result: true hands the connection over and records it in
-    // `routed`; tests set it false to act as a directory with no such channel.
+    // Returned by exists(), which the selector asks before it upgrades a
+    // connection. True by default, so every channel is known; a test sets it
+    // to false to make the selector refuse the channel with a 404.
+    bool known{true};
+
+    // Decides whether route() takes the connection. True by default; a test
+    // sets it to false to act out a channel that was removed between the
+    // exists() check and routing, so the selector must close the connection.
     bool accept{true};
+
+    // Each (channel, connection) pair that route() accepted, in order.
     std::vector<std::pair<std::string, Connection *> > routed;
 };
 

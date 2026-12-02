@@ -32,6 +32,7 @@ public:
     ManagedChannel *find(const std::string &key);
 
     // ChannelDirectory
+    bool exists(const std::string &channel) override;
     bool route(const std::string &channel, Connection *connection) override;
 
     void beatAll();
