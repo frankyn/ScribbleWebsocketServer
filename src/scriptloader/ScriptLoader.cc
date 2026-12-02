@@ -55,7 +55,6 @@ int ScriptLoader::addProc(lua_CFunction fn,
     lua_pushlightuserdata(m_state, arg);
     lua_pushcclosure(m_state, fn, 1);
     lua_setglobal(m_state, fn_name.c_str());
-
     return 1;
 }
 
@@ -65,19 +64,15 @@ void ScriptLoader::call(const std::string &func_name) {
 
 void ScriptLoader::call(const std::string &func_name, const SLArg &args) {
     Log("ScriptLoader: CALL " + func_name + (args.empty() ? "" : " (..args..)"));
-
     lua_getglobal(m_state, func_name.c_str());
-
     for (auto & arg : args) {
         lua_pushstring(m_state, arg.c_str());
     }
-
     reportError(lua_pcall(m_state, static_cast<int>(args.size()), 0, 0), "CALL ERROR");
 }
 
 void ScriptLoader::focusVar(const std::string &var_name) {
     lua_getglobal(m_state, var_name.c_str());
-
     if (!lua_istable(m_state, -1)) {
         Log("ScriptLoader: Value not found");
     }
@@ -87,40 +82,33 @@ std::string ScriptLoader::getTableValue_str(const std::string &key) {
     std::string result;
     lua_pushstring(m_state, key.c_str());
     lua_gettable(m_state, -2);  /* get Table[key] */
-
     if (!lua_isstring(m_state, -1)) {
         Log ("ScriptLoader: value not a string");
     } else {
         result = lua_tostring(m_state, -1);
     }
     lua_pop(m_state, 1);  /* remove value */
-
     return result;
 }
 
 int ScriptLoader::getTableValue_int(const std::string &key) {
     int result = -1;
-
     lua_pushstring(m_state, key.c_str());
     lua_gettable(m_state, -2);  /* get Table[key] */
-
     if (!lua_isnumber(m_state, -1)) {
         Log ("ScriptLoader: value not a number");
     } else {
         result = static_cast<int>(lua_tonumber(m_state, -1));
     }
     lua_pop(m_state, 1);  /* remove value */
-
     return result;
 }
 
 int ScriptLoader::getValue_int(const std::string &key) {
     focusVar(key);
-
     if (!lua_isnumber(m_state, -1)) {
         Log("ScriptLoader: value not a number");
         return -1;
     }
-
     return static_cast<int>(lua_tonumber(m_state, -1));
 }

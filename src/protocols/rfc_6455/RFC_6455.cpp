@@ -1,6 +1,5 @@
 #include "RFC_6455.h"
 
-
 RFC_6455::RFC_6455() = default;
 
 RFC_6455::~RFC_6455() = default;
@@ -27,7 +26,6 @@ int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
     if (response->version != "13") return -1;
     /*Grab Channel Name*/
     response->channel = between(input, "GET /", " HTTP/1.1");
-
     /*Create Server Response*/
     const std::string GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     std::string handshake = "HTTP/1.1 101 Switching Protocols\r\n";
@@ -37,7 +35,6 @@ int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
     std::string clientKey = between(input, "Sec-WebSocket-Key: ", "\r\n");
     if (clientKey.empty()) return -1;
     std::string inputKey = clientKey + GUID;
-
     unsigned digest[5];
     unsigned char longDigest[20];
     SHA1 sha1;
