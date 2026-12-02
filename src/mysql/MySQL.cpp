@@ -1,7 +1,6 @@
 #include "MySQL.h"
 
 namespace scribble {
-
 MySQL::MySQL() {
     isOpenDB = false;
     affectedRows = 0;
@@ -105,5 +104,4 @@ int MySQL::hasNext() {
 void MySQL::log(const std::string &msg) {
     Log("MySQL: " + msg);
 }
-
 }  // namespace scribble
