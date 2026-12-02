@@ -1,38 +1,37 @@
-#include <iostream>
-#include <string>
-#include <list>
-
-#include "./common/SemaphoreClass.h"
-#include "./common/LockClass.h"
-#include "./Connection.h"
-
 #ifndef CONNECTIONS_WAITING_HEADER
 #define CONNECTIONS_WAITING_HEADER
 
+#include <condition_variable>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <optional>
+
+#include "./common/TCPClient.h"
+
+namespace scribble {
+
 class ConnectionsWaiting {
 public:
-    ConnectionsWaiting();
-
+    ConnectionsWaiting() = default;
     ~ConnectionsWaiting();
 
-    void lock();
+    ConnectionsWaiting(const ConnectionsWaiting&) = delete;
+    ConnectionsWaiting& operator=(const ConnectionsWaiting&) = delete;
+    ConnectionsWaiting(ConnectionsWaiting&&) = delete;
+    ConnectionsWaiting& operator=(ConnectionsWaiting&&) = delete;
 
-    void unlock();
-
-    void insert(int);
-
-    int get();
-
-    void signal();
-
-    int wait();
+    bool insert(std::unique_ptr<IClientSocket> socket);
+    [[nodiscard]] std::optional<std::unique_ptr<IClientSocket>> pop();
+    void shutdown();
 
 private:
-    SemClass sem;
-    LockClass pad;
-    std::list<int> connectionsWaiting;
-
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::deque<std::unique_ptr<IClientSocket>> connectionsWaiting_;
+    bool stopped_ = false;
 };
 
-#endif
+}  // namespace scribble
 
+#endif

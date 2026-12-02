@@ -1,78 +1,99 @@
 #include "SocketClass.h"
 
-SocketClass::SocketClass() {
-    tempLen = sizeof(tempInfo);
-}
+#include <fcntl.h>
+#include <sys/time.h>
+#include <unistd.h>
 
-SocketClass::~SocketClass() {
-    close();
-}
+namespace scribble {
+
+SocketClass::SocketClass(ILogger& logger) : logger_(logger) {}
+
+SocketClass::SocketClass(int desc, ILogger& logger)
+    : socketDesc(desc), logger_(logger) {}
+
+SocketClass::~SocketClass() { close(); }
 
 int SocketClass::close() {
-    if (socketDesc) {
-        return ::close(socketDesc);
+    if (socketDesc >= 0) {
+        const int result = ::close(socketDesc);
+        socketDesc = -1;
+        return result;
     }
     return 0;
 }
 
-int SocketClass::tcpSocket() {
-    //Alias
-    return newSocket(AF_INET, SOCK_STREAM, 0);
+int SocketClass::tcpSocket() { return newSocket(AF_INET, SOCK_STREAM, 0); }
+
+int SocketClass::tcpSocket(int socketFamily, int protocol) {
+    return newSocket(socketFamily, SOCK_STREAM, protocol);
 }
 
-int SocketClass::tcpSocket(int socket_family, int protocol) {
-    return newSocket(socket_family, SOCK_STREAM, protocol);
-}
-
-int SocketClass::newSocket(int socket_family, int socket_type, int protocol) {
-    try {
-        socketDesc = ::socket(socket_family, socket_type, protocol);
-        if (socketDesc < 0) {
-            throw LogString("Unable to create a new socket");
-        }
-        return socketDesc;
-    } catch (LogString e) {
-        Log ("Socket: " + e);
+int SocketClass::newSocket(int socketFamily, int socketType, int protocol) {
+    close();
+    socketDesc = ::socket(socketFamily, socketType | SOCK_CLOEXEC, protocol);
+    if (socketDesc < 0) {
+        logger_.print("Socket: Unable to create a new socket");
         return -1;
     }
-
-}
-
-void SocketClass::setNonBlocking(int desc) {
-    try {
-        if (fcntl(desc, F_SETFL, O_NONBLOCK) < 0) {
-            throw LogString("Unable to set non-blocking");
-        }
-    } catch (LogString e) {
-        Log("Socket: " + e);
-    }
-
-}
-
-void SocketClass::setTimeout(int desc, int sec, int usec) {
-    try {
-        struct timeval timeout;
-        timeout.tv_sec = sec;
-        timeout.tv_usec = usec;
-        if (setsockopt(desc, SOL_SOCKET, SO_RCVTIMEO, (char *) &timeout,
-                       sizeof(timeout)) < 0)
-            throw ("setsockopt failed\n");
-
-        if (setsockopt(desc, SOL_SOCKET, SO_SNDTIMEO, (char *) &timeout,
-                       sizeof(timeout)) < 0)
-            throw ("setsockopt failed\n");
-    } catch (LogString e) {
-        Log("Socket: " + e);
-    }
-}
-
-int SocketClass::getSocket() {
     return socketDesc;
 }
 
-std::string SocketClass::getSocket_str() {
-    std::stringstream stream;
-    stream << socketDesc;
-    return stream.str();
+void SocketClass::setSocketDesc(int desc) noexcept {
+    close();
+    socketDesc = desc;
 }
 
+bool SocketClass::setNonBlocking(bool enabled) {
+    if (socketDesc < 0) {
+        return false;
+    }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
+    const int flags = ::fcntl(socketDesc, F_GETFL, 0);
+    if (flags < 0) {
+        logger_.print("Socket: Unable to read socket flags");
+        return false;
+    }
+    const int updated = enabled ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
+    if (::fcntl(socketDesc, F_SETFL, updated) < 0) {
+        logger_.print("Socket: Unable to set non-blocking");
+        return false;
+    }
+    return true;
+}
+
+bool SocketClass::setTimeout(std::chrono::milliseconds timeout) {
+    if (socketDesc < 0) {
+        return false;
+    }
+
+    const auto sec = std::chrono::duration_cast<std::chrono::seconds>(timeout);
+    const auto usec =
+        std::chrono::duration_cast<std::chrono::microseconds>(timeout - sec);
+
+    timeval tv{};
+    tv.tv_sec = static_cast<time_t>(sec.count());
+    tv.tv_usec = static_cast<suseconds_t>(usec.count());
+
+    if (::setsockopt(socketDesc, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) <
+        0) {
+        logger_.print("Socket: setsockopt SO_RCVTIMEO failed");
+        return false;
+    }
+    if (::setsockopt(socketDesc, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) <
+        0) {
+        logger_.print("Socket: setsockopt SO_SNDTIMEO failed");
+        return false;
+    }
+    return true;
+}
+
+int SocketClass::getSocket() const noexcept { return socketDesc; }
+
+std::string SocketClass::getSocket_str() const {
+    return std::to_string(socketDesc);
+}
+
+bool SocketClass::isOpen() const noexcept { return socketDesc >= 0; }
+
+}  // namespace scribble

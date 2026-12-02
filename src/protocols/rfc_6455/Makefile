@@ -1,22 +1,24 @@
-CC=g++
-CFLAGS=-c -Wall
-LDFLAGS= -pthread
-UNITSOURCES =  unit_protocol.cpp  
-SOURCES= RFC_6455.h RFC_6455.cpp base64/base64.h base64/base64.c sha1/sha1.h sha1/sha1.cpp ../WSProtocol.h
-OBJECTS = $(SOURCES:.cpp=.o)
-UNITOBJECTS = $(UNITSOURCES:.cpp=.o)
-EXECUTABLE= RFC_6455_Unit_Test
+CXX := g++
+CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -g
+LDFLAGS := -pthread
 
-all: $(SOURCES) $(OBJECTS)
+SRCS := RFC_6455.cpp base64/base64.cpp sha1/sha1.cpp
+UNITSRCS := unit_protocol.cpp
+OBJS := $(SRCS:.cpp=.o)
+UNITOBJS := $(UNITSRCS:.cpp=.o)
+EXECUTABLE := RFC_6455_Unit_Test
 
-unit: $(SOURCES) $(UNITSOURCES) $(EXECUTABLE)
+.PHONY: all unit clean
+
+all: $(OBJS)
+
+unit: $(EXECUTABLE)
 
 clean:
-	  rm *.o
+	rm -f $(OBJS) $(UNITOBJS) $(EXECUTABLE)
 
-$(EXECUTABLE): $(OBJECTS) $(UNITOBJECTS)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(UNITOBJECTS) -o $@
+$(EXECUTABLE): $(OBJS) $(UNITOBJS)
+	$(CXX) $(LDFLAGS) $(OBJS) $(UNITOBJS) -o $@
 
-.cpp.o:
-	$(CC) $(CFLAGS) $< -o $@
-
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@

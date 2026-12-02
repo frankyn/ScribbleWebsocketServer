@@ -1,35 +1,46 @@
 #include "ConnectionsWaiting.h"
 
-ConnectionsWaiting::ConnectionsWaiting() {
+#include <utility>
 
+namespace scribble {
+
+ConnectionsWaiting::~ConnectionsWaiting() { shutdown(); }
+
+bool ConnectionsWaiting::insert(std::unique_ptr<IClientSocket> socket) {
+    if (!socket) {
+        return false;
+    }
+    {
+        const std::scoped_lock lock(mutex_);
+        if (stopped_) {
+            return false;
+        }
+        connectionsWaiting_.push_back(std::move(socket));
+    }
+    cv_.notify_one();
+    return true;
 }
 
-ConnectionsWaiting::~ConnectionsWaiting() {
-    connectionsWaiting.clear();
+std::optional<std::unique_ptr<IClientSocket>> ConnectionsWaiting::pop() {
+    std::unique_lock lock(mutex_);
+    cv_.wait(lock,
+             [this]() { return stopped_ || !connectionsWaiting_.empty(); });
+
+    if (connectionsWaiting_.empty()) {
+        return std::nullopt;
+    }
+
+    auto socket = std::move(connectionsWaiting_.front());
+    connectionsWaiting_.pop_front();
+    return socket;
 }
 
-void ConnectionsWaiting::lock() {
-    pad.lock();
+void ConnectionsWaiting::shutdown() {
+    {
+        const std::scoped_lock lock(mutex_);
+        stopped_ = true;
+    }
+    cv_.notify_all();
 }
 
-void ConnectionsWaiting::unlock() {
-    pad.unlock();
-}
-
-void ConnectionsWaiting::insert(int conn) {
-    connectionsWaiting.push_back(conn);
-}
-
-int ConnectionsWaiting::get() {
-    int desc = connectionsWaiting.front();
-    connectionsWaiting.pop_front();
-    return desc;
-}
-
-void ConnectionsWaiting::signal() {
-    sem.post();
-}
-
-int ConnectionsWaiting::wait() {
-    return sem.wait();
-}
+}  // namespace scribble

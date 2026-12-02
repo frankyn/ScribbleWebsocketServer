@@ -1,26 +1,63 @@
-#include "SocketClass.h"
-
 #ifndef TCP_CLIENT_HEADER
 #define TCP_CLIENT_HEADER
 
-class TCPClient : public SocketClass {
+#include <sys/types.h>
+
+#include <chrono>
+#include <span>
+#include <string>
+#include <string_view>
+
+#include "SocketClass.h"
+
+namespace scribble {
+
+class IClientSocket {
 public:
-    TCPClient();
+    IClientSocket() = default;
+    virtual ~IClientSocket() = default;
 
-    TCPClient(int);
+    IClientSocket(const IClientSocket&) = delete;
+    IClientSocket& operator=(const IClientSocket&) = delete;
+    IClientSocket(IClientSocket&&) = delete;
+    IClientSocket& operator=(IClientSocket&&) = delete;
 
-    ~TCPClient();
+    [[nodiscard]] virtual ssize_t recv(std::span<char> buffer) = 0;
+    virtual bool send(std::span<const char> data) = 0;
+    virtual int closeSocket() = 0;
+    virtual bool setSocketNonBlocking(bool enabled) = 0;
+    virtual bool setSocketTimeout(std::chrono::milliseconds timeout) = 0;
+    [[nodiscard]] virtual int getFd() const noexcept = 0;
+    [[nodiscard]] virtual std::string getFdString() const = 0;
+    [[nodiscard]] virtual bool isConnected() const noexcept = 0;
+};
 
-    int connect(const char *, const char *);
+class TCPClient final : public SocketClass, public IClientSocket {
+public:
+    explicit TCPClient(ILogger& logger);
+    TCPClient(int desc, ILogger& logger);
+    ~TCPClient() override = default;
 
-    int recv(void *, size_t len);
+    TCPClient(const TCPClient&) = delete;
+    TCPClient& operator=(const TCPClient&) = delete;
+    TCPClient(TCPClient&&) = delete;
+    TCPClient& operator=(TCPClient&&) = delete;
 
-    int send(const void *, size_t len);
+    bool connect(std::string_view ip, std::string_view port);
 
-    void *get_in_addr(struct sockaddr *);
+    [[nodiscard]] ssize_t recv(std::span<char> buffer) override;
+    bool send(std::span<const char> data) override;
+    int closeSocket() override;
+    bool setSocketNonBlocking(bool enabled) override;
+    bool setSocketTimeout(std::chrono::milliseconds timeout) override;
+    [[nodiscard]] int getFd() const noexcept override;
+    [[nodiscard]] std::string getFdString() const override;
+    [[nodiscard]] bool isConnected() const noexcept override;
 
 private:
-    bool isConnected;
+    bool connected_ = false;
 };
+
+}  // namespace scribble
 
 #endif

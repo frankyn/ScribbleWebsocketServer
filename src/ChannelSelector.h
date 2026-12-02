@@ -1,38 +1,52 @@
-#include <iostream>
-#include <string>
-#include <map>
-#include "./common/Logger.h"
-#include "./common/SocketClass.h"
-#include "./common/ThreadClass.h"
-#include "./protocols/WSProtocol.h"
-#include "./protocols/rfc_6455/RFC_6455.h"
-#include "Connection.h"
-#include "ConnectionsWaiting.h"
-#include "Channel.h"
-
 #ifndef CHANNEL_SELECTOR_HEADER
 #define CHANNEL_SELECTOR_HEADER
 
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <thread>
+
+#include "./common/ILogger.h"
+#include "./protocols/WSProtocol.h"
+#include "ChannelRegistry.h"
+#include "ConnectionsWaiting.h"
+
+namespace scribble {
+
 /*
-	Will read in protocol handshakes and then place client in the correct Channel Thread
+    Reads protocol handshakes and routes each client into the matching Channel
 */
-
-class ChannelSelector : public ThreadClass {
+class ChannelSelector {
 public:
-    ChannelSelector(ConnectionsWaiting *, std::map<std::string, Channel *> *);
-
+    ChannelSelector(
+        ConnectionsWaiting& waiting, IChannelRegistry& channels,
+        const IProtocolFactory& protocolFactory, ILogger& logger,
+        std::chrono::milliseconds handshakeTimeout = std::chrono::seconds(5));
     ~ChannelSelector();
 
-    void Setup();
+    ChannelSelector(const ChannelSelector&) = delete;
+    ChannelSelector& operator=(const ChannelSelector&) = delete;
+    ChannelSelector(ChannelSelector&&) = delete;
+    ChannelSelector& operator=(ChannelSelector&&) = delete;
 
-    void Execute(void *);
-
-    void setStatus(int);
+    void start();
+    void stop();
+    void setStatus(int s);
 
 private:
-    int status;
-    std::map<std::string, Channel *> *channels;
-    ConnectionsWaiting *connectionsWaiting;
+    void runLoop();
+    void handleSocket(std::unique_ptr<IClientSocket> socket);
+
+    ConnectionsWaiting& connectionsWaiting_;
+    IChannelRegistry& channels_;
+    const IProtocolFactory& protocolFactory_;
+    ILogger& logger_;
+    std::chrono::milliseconds handshakeTimeout_;
+
+    std::atomic<bool> status_{false};
+    std::thread worker_;
 };
+
+}  // namespace scribble
 
 #endif

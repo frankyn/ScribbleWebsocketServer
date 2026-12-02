@@ -1,65 +1,62 @@
-#include <iostream>
-#include <string>
-#include "./common/TCPClient.h"
-#include "./protocols/WSProtocol.h"
-
 #ifndef CONNECTION_HEADER
 #define CONNECTION_HEADER
 
+#include <sys/types.h>
+
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+
+#include "./common/TCPClient.h"
+#include "./protocols/WSProtocol.h"
+
+namespace scribble {
+
 class Connection {
 public:
-    Connection(int, WSProtocol *);
+    Connection(std::unique_ptr<IClientSocket> socket,
+               std::unique_ptr<WSProtocol> protocol);
+    ~Connection() = default;
 
-    ~Connection();
+    Connection(const Connection&) = delete;
+    Connection& operator=(const Connection&) = delete;
+    Connection(Connection&&) = delete;
+    Connection& operator=(Connection&&) = delete;
 
-    int getSocket();
+    [[nodiscard]] int getSocket() const noexcept;
+    [[nodiscard]] std::string getSocket_str() const;
+    [[nodiscard]] const std::string& getID() const noexcept;
 
-    std::string getSocket_str();
-
-    std::string getID();
-
-    int recv(void *buffer, size_t len);
-
-    int send(const void *buffer, size_t len);
-
+    [[nodiscard]] ssize_t recv(std::span<char> outBuffer);
+    bool send(std::span<const char> data);
+    bool setNonBlocking(bool enabled);
     int close();
 
-    int handshake(std::string, WSAttributes *);
+    [[nodiscard]] int handshake(std::string_view input,
+                                WSAttributes* attributes) const;
+    [[nodiscard]] std::string decode(std::string_view input) const;
+    [[nodiscard]] std::string encode(std::string_view input,
+                                     WSOpcode opcode = WSOpcode::Text) const;
+    [[nodiscard]] std::size_t packetLength(std::string_view input) const;
+    [[nodiscard]] bool packetComplete(std::string_view input) const;
+    [[nodiscard]] WSOpcode packetOpcode(std::string_view input) const;
 
-    std::string decode(const std::string);
+    std::size_t appendBuffer(std::string_view input);
+    std::size_t setBuffer(std::string input);
+    [[nodiscard]] const std::string& getBuffer() const noexcept;
 
-    std::string encode(const std::string);
-
-    unsigned long packetLength(const std::string);
-
-    int packetComplete(const std::string);
-
-    int appendBuffer(const std::string);
-
-    int setBuffer(const std::string);
-
-    const std::string getBuffer();
-
-    inline static void gen_random(char *s, const int len) {
-        static const char alphanum[] =
-                "0123456789"
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                "abcdefghijklmnopqrstuvwxyz";
-
-        for (int i = 0; i < len; ++i) {
-            s[i] = alphanum[rand() % (sizeof(alphanum) - 1)];
-        }
-
-        s[len] = 0;
-    }
+    [[nodiscard]] static std::string gen_random(std::size_t len = 10);
 
 private:
-    std::string uniqueID;
-    std::string buffer;
+    std::string uniqueID_;
+    std::string buffer_;
 
-    TCPClient socket;
-    WSProtocol *protocol;
-
+    std::unique_ptr<IClientSocket> socket_;
+    std::unique_ptr<WSProtocol> protocol_;
 };
+
+}  // namespace scribble
 
 #endif

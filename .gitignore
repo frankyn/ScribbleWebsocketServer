@@ -1,3 +1,6 @@
+# Build directories
+build/
+
 # Prerequisites
 *.d
 
@@ -30,6 +33,18 @@
 *.exe
 *.out
 *.app
+src/Scribble
+src/mysql/unit_mysql
+src/protocols/rfc_6455/RFC_6455_Unit_Test
+src/scriptloader/unit_scriptloader
+src/unit_server
 
-# Mac OS X 
+# Compilation database
+compile_commands.json
+
+# Runtime logs
+logs/
+src/logs/
+
+# Mac OS X
 *.DS_Store

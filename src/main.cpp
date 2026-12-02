@@ -1,40 +1,68 @@
 #include <iostream>
 #include <string>
-#include "./common/Logger.h"
+
+#include "./Console.h"
 #include "./ListenerClass.h"
+#include "./ServerConfig.h"
+#include "./common/EpollPoller.h"
+#include "./common/Logger.h"
+#include "./common/TCPListener.h"
+#include "./mysql/MySQL.h"
+#include "./protocols/rfc_6455/RFC_6455.h"
+#include "./scriptloader/ScriptLoader.h"
 
-int main(int argc, char **args) {
-    ListenerClass listener;
-    std::string console_input;
+using namespace scribble;
 
-    // Accept console input
-    while (console_input.compare("quit") != 0) {
-        std::cout << "Console: ";
-        std::cin >> console_input;
+int main() {
+    Logger logger("logs/logger.txt");
 
-        if (console_input.compare("connected") == 0) {
-            std::cout << "Connected: " << listener.usersConnected() << std::endl;
-        } else if (console_input.compare("channels") == 0) {
-            std::cout << "Available Channels:\n"
-                      << listener.availableChannels() << std::endl;
-        } else if (console_input.compare("help") == 0) {
-            std::cout << "Commands:\n"
-                      << "help - list of commands\n"
-                      << "connected - connected user count\n"
-                      << "channels - list of channels\n"
-                      << "quit - exit program\n" << std::endl;
-        } else if (console_input.compare("quit") != 0) {
-            std::cout << "'" << console_input
-                      << "' not a valid command. For list of commands type in 'help'"
-                      << std::endl;
-        }
+    ScriptLoader configScript(logger);
+    ScriptConfigLoader configLoader(configScript);
+    const auto configOpt = configLoader.load("config/config.lua");
+    if (!configOpt) {
+        std::cerr << "Failed to load config/config.lua\n";
+        return 1;
     }
 
-    // Shutdown Listening server
-    std::cout << "Scribble is shutting down." << std::endl;
+    const ServerConfig& config = *configOpt;
+    MySQL appDB(logger);
+    if (!appDB.connect(config.dbHost, config.dbUsername, config.dbPassword,
+                       config.dbDatabase, config.dbPort)) {
+        std::cerr << "Failed to connect to MySQL database at " << config.dbHost
+                  << '\n';
+        return 1;
+    }
+
+    MySQLChannelRepository channelRepo(appDB, logger);
+    ScriptLoaderFactory scriptFactory(logger, "lualibs/json.lua");
+    EpollPollerFactory pollerFactory(logger);
+    ChannelRegistry channelRegistry(scriptFactory, pollerFactory, logger,
+                                    config.maxConnectionsPerChannel);
+
+    TCPListener listenerSocket(logger);
+    const RFC_6455Factory protocolFactory;
+
+    ListenerClass listener(config, listenerSocket, channelRepo, channelRegistry,
+                           protocolFactory, logger);
+    if (!listener.start()) {
+        std::cerr << "Failed to start Scribble on port " << config.port << '\n';
+        return 1;
+    }
+
+    Console console(std::cin, std::cout);
+    console.addCommand("connected", "connected user count",
+                       [&listener](std::ostream& out) {
+                           out << "Connected: " << listener.usersConnected()
+                               << '\n';
+                       });
+    console.addCommand("channels", "list of channels",
+                       [&listener](std::ostream& out) {
+                           out << "Available Channels:\n"
+                               << listener.availableChannels() << '\n';
+                       });
+    console.run();
+
+    std::cout << "Scribble is shutting down.\n";
     listener.setStatus(0);
-
-
     return 0;
 }
-

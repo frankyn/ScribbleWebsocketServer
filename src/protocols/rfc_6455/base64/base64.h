@@ -1,7 +1,13 @@
+#ifndef BASE64_HEADER
+#define BASE64_HEADER
+
+#include <cstdint>
+#include <span>
 #include <string>
+#include <string_view>
 
-std::string base64_encode(unsigned char const *, unsigned int len);
+[[nodiscard]] std::string base64_encode(std::span<const std::uint8_t> bytes);
 
-std::string base64_decode(std::string const
+[[nodiscard]] std::string base64_decode(std::string_view encoded);
 
-&s);
+#endif

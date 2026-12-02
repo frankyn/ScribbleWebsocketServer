@@ -1,2 +1,2 @@
-SCRIPTLOADER=ScriptLoader.h ScriptLoader.o
+SCRIPTLOADER=ScriptLoader.o
 SCRIPTLOADER-EFLAGS=-llua5.1

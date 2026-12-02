@@ -1,25 +1,61 @@
-#include "SocketClass.h"
-
 #ifndef TCP_LISTENER_HEADER
 #define TCP_LISTENER_HEADER
 
-class TCPListener : public SocketClass {
+#include <chrono>
+#include <cstdint>
+#include <memory>
+
+#include "SocketClass.h"
+#include "TCPClient.h"
+
+namespace scribble {
+
+class ITcpListener {
 public:
-    TCPListener();
+    ITcpListener() = default;
+    virtual ~ITcpListener() = default;
 
-    ~TCPListener();
+    ITcpListener(const ITcpListener&) = delete;
+    ITcpListener& operator=(const ITcpListener&) = delete;
+    ITcpListener(ITcpListener&&) = delete;
+    ITcpListener& operator=(ITcpListener&&) = delete;
 
-    void resetPort(int);
+    virtual bool bind(std::uint16_t port) = 0;
+    virtual bool listen(int queue) = 0;
+    [[nodiscard]] virtual std::unique_ptr<IClientSocket> accept(
+        std::chrono::milliseconds timeout) = 0;
+    [[nodiscard]] virtual std::uint16_t boundPort() const noexcept = 0;
+    virtual void wake() = 0;
+    virtual void closeListener() = 0;
+};
 
-    bool bind(int);
+class TCPListener final : public SocketClass, public ITcpListener {
+public:
+    explicit TCPListener(ILogger& logger);
+    ~TCPListener() override;
 
-    bool listen(int);
+    TCPListener(const TCPListener&) = delete;
+    TCPListener& operator=(const TCPListener&) = delete;
+    TCPListener(TCPListener&&) = delete;
+    TCPListener& operator=(TCPListener&&) = delete;
 
-    int accept();
+    bool bind(std::uint16_t port) override;
+    bool listen(int queue) override;
+    [[nodiscard]] std::unique_ptr<IClientSocket> accept(
+        std::chrono::milliseconds timeout) override;
+    [[nodiscard]] std::uint16_t boundPort() const noexcept override;
+    void wake() override;
+    void closeListener() override;
 
 private:
-    int portNumber, queueList;
-    bool isBinded, isListening;
+    void resetPort();
+
+    int wakeFd_ = -1;
+    std::uint16_t portNumber_ = 0;
+    bool isBinded_ = false;
+    bool isListening_ = false;
 };
+
+}  // namespace scribble
 
 #endif
