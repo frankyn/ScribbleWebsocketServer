@@ -25,14 +25,23 @@ ChannelSelector::ChannelSelector(ConnectionQueue &connectionQueue,
 
 namespace {
 // Reads the client's HTTP upgrade request up to the blank line that ends
-// its headers. Returns an empty string on timeout, error or oversize input.
-std::string readHandshake(Connection &connection) {
+// its headers. Returns an empty string on error, oversize input, or if the
+// whole request has not arrived within `timeout`. The timeout covers the
+// whole request, so a client trickling bytes cannot hold the thread longer.
+std::string readHandshake(Connection &connection, std::chrono::milliseconds timeout) {
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point deadline = Clock::now() + timeout;
     std::string request;
     char buffer[1024];
     while (request.find("\r\n\r\n") == std::string::npos) {
         if (request.size() > MAX_HANDSHAKE_BYTES) {
             return {};
         }
+        auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
+        if (remaining <= std::chrono::milliseconds(0)) {
+            return {};
+        }
+        connection.setReceiveTimeout(remaining);
         int bytes = connection.recv(buffer, sizeof(buffer));
         if (bytes < 0 && errno == EINTR) {
             continue;
@@ -74,9 +83,9 @@ void ChannelSelector::handle(int desc) {
 
 bool ChannelSelector::routeAfterHandshake(std::unique_ptr<Connection> &connection) {
     Log("Channel Selector: waiting for handshake");
-    // A client that connects and never sends must not hold this thread.
-    connection->setReceiveTimeout(handshakeTimeout);
-    std::string request = readHandshake(*connection);
+    // A client that connects and never finishes its request must not hold
+    // this thread.
+    std::string request = readHandshake(*connection, handshakeTimeout);
     connection->setReceiveTimeout(std::chrono::milliseconds(0));
     Log("Channel Selector: handshake checking");
     if (request.empty()) {

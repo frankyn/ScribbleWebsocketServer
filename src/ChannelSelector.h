@@ -22,8 +22,8 @@ namespace scribble {
 class ChannelSelector : public ThreadClass {
 public:
     // A client that has not sent a complete opening request within
-    // `handshakeTimeout` is disconnected, so idle sockets cannot tie up
-    // the selector threads.
+    // `timeout` of being handled is disconnected, so idle or slow sockets
+    // cannot tie up the selector threads.
     ChannelSelector(ConnectionQueue &connectionQueue, WSProtocolFactory &protocolFactory,
                     ChannelDirectory &directory,
                     std::chrono::milliseconds timeout = std::chrono::seconds(10));
