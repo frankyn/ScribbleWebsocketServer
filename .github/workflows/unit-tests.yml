@@ -51,6 +51,10 @@ jobs:
         working-directory: src
         run: ./tests/unit_core
 
+      - name: Lua bindings unit tests
+        working-directory: src
+        run: ./tests/unit_lua_bindings
+
       - name: RFC 6455 unit tests
         working-directory: src/protocols/rfc_6455
         run: ./RFC_6455_Unit_Test

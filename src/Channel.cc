@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
 #include <system_error>
 #include <utility>
 #include <unistd.h>
@@ -65,6 +66,11 @@ int Channel::usersConnected() {
     return static_cast<int>(connections.size());
 }
 
+bool Channel::isFull() {
+    StateGuard guard(stateLock);
+    return connections.size() >= maxConnections;
+}
+
 std::string Channel::currentScript() {
     StateGuard guard(stateLock);
     return scriptUpdate.empty() ? scriptFile : scriptUpdate;
@@ -93,9 +99,31 @@ void Channel::Execute() {
         // when no file descriptor became ready.
         StateGuard guard(stateLock);
         for (size_t ce = 0; ce < static_cast<size_t>(eventsOccuring); ++ce) {
-            readFrom(static_cast<Connection *>(eventsList[ce].data.ptr));
+            auto *conn = static_cast<Connection *>(eventsList[ce].data.ptr);
+            if ((eventsList[ce].events & EPOLLOUT) != 0) {
+                send(conn);
+            }
+            if ((eventsList[ce].events & ~static_cast<uint32_t>(EPOLLOUT)) != 0) {
+                readFrom(conn);
+            }
         }
         processPendingRemovals();
+    }
+}
+
+// Sends queued data now that the socket has room.
+void Channel::send(Connection *conn) {
+    if (!conn->flush()) {
+        pendingRemovals.push_back(conn->getID());
+    }
+}
+
+// Sends one message to one connection without blocking. A client that has
+// gone, or is not reading, is queued for removal.
+void Channel::deliver(Connection &conn, const std::string &message, WSOpcode opcode) {
+    if (conn.sendMessage(message, opcode) < 0) {
+        Log(getName() + ": client is gone or not reading, disconnecting");
+        pendingRemovals.push_back(conn.getID());
     }
 }
 
@@ -163,7 +191,7 @@ bool Channel::dispatchMessages(Connection *conn) {
             }
             break;
         case WSOpcode::Ping:
-            conn->sendMessage(message.payload, WSOpcode::Pong);
+            deliver(*conn, message.payload, WSOpcode::Pong);
             break;
         case WSOpcode::Close:
             // Echo the status code, as RFC 6455 section 5.5.1 requires, then
@@ -200,7 +228,7 @@ int Channel::broadcast(const std::string &fromID, const std::string &message) {
         // encode message for every connection because the
         //   connection version could be different.
         if (id != fromID) {
-            connection->sendMessage(message);
+            deliver(*connection, message);
         }
     }
     return 1;
@@ -210,7 +238,7 @@ int Channel::sendTo(const std::string &connectionID, const std::string &message)
     StateGuard guard(stateLock);
     auto conn = connections.find(connectionID);
     if (conn != connections.end()) {
-        conn->second->sendMessage(message);
+        deliver(*conn->second, message);
     }
     return 1;
 }
@@ -221,8 +249,10 @@ void Channel::disconnect(const std::string &connectionID) {
 }
 
 void Channel::rejectConnection(std::unique_ptr<Connection> conn) {
-    //Disconnect user and send a User limit reached message
-    conn->sendMessage("User limit reached!");
+    // The selector refuses full channels with 503 before upgrading; this
+    // covers a channel that filled up after that check. Close with 1013
+    // (Try Again Later) so the client knows why.
+    conn->sendMessage(std::string("\x03\xf5", 2) + "channel is full", WSOpcode::Close);
     conn->close();
 }
 
@@ -234,17 +264,28 @@ void Channel::addConnection(std::unique_ptr<Connection> conn) {
         rejectConnection(std::move(conn));
         return;
     }
-    // epoll keeps a non-owning pointer; the map below owns the connection.
-    epoll_event ev{};
-    ev.events = EPOLLIN | EPOLLET;
-    ev.data.ptr = conn.get();
-    if (epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev) == -1) {
-        Log(getName() + ": unable to watch connection: " + errnoMessage());
+    // The map owns the connection; epoll keeps a non-owning pointer, so the
+    // connection must be in the map before epoll can report it.
+    const std::string id = conn->getID();
+    Connection *watched = conn.get();
+    // try_emplace leaves `conn` untouched when the ID is already taken.
+    auto [entry, added] = connections.try_emplace(id, std::move(conn));
+    if (!added) {
+        Log(getName() + ": connection ID " + id + " already in use, disconnecting");
         conn->close();
         return;
     }
-    const std::string id = conn->getID();
-    connections.emplace(id, std::move(conn));
+    epoll_event ev{};
+    // EPOLLOUT (edge-triggered) reports when a full socket has room again,
+    // so queued data can be sent.
+    ev.events = EPOLLIN | EPOLLOUT | EPOLLET;
+    ev.data.ptr = watched;
+    if (epoll_ctl(eventFD, EPOLL_CTL_ADD, watched->getSocket(), &ev) == -1) {
+        Log(getName() + ": unable to watch connection: " + errnoMessage());
+        watched->close();
+        connections.erase(entry);
+        return;
+    }
     SLArg args;
     args.push_back(id);
     logicModule->call("onConnect", args);

@@ -34,10 +34,18 @@ all: $(EXECUTABLE)
 $(EXECUTABLE): $(OBJECTS)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
-unit: tests/unit_core
+unit: tests/unit_core tests/unit_lua_bindings
 
 tests/unit_core: $(TEST_OBJECTS)
 	$(CXX) $(CXXFLAGS) $^ -o $@ -pthread
+
+# The Lua bindings, run against a real Lua 5.1 interpreter.
+LUA_TEST_SOURCES = tests/unit_lua_bindings.cpp ChannelLuaBindings.cpp Channel.cc Connection.cpp \
+                   $(SCRIPTING) $(COMMON) $(PROTOCOL)
+LUA_TEST_OBJECTS = $(addsuffix .o,$(basename $(LUA_TEST_SOURCES)))
+
+tests/unit_lua_bindings: $(LUA_TEST_OBJECTS)
+	$(CXX) $(CXXFLAGS) $^ -o $@ -pthread -llua5.1
 
 %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
@@ -47,13 +55,15 @@ tests/unit_core: $(TEST_OBJECTS)
 
 
 clean:
-	rm -f $(OBJECTS) $(TEST_OBJECTS) $(EXECUTABLE) tests/unit_core
+	rm -f $(OBJECTS) $(TEST_OBJECTS) $(LUA_TEST_OBJECTS) $(EXECUTABLE) tests/unit_core \
+	      tests/unit_lua_bindings
 
 .PHONY: all unit clean
 
 # Static analysis with the repo's .clang-tidy (vendored sha1/base64 skipped).
 TIDY_SOURCES = $(filter-out protocols/rfc_6455/sha1/% protocols/rfc_6455/base64/%,$(SOURCES)) \
-               tests/unit_core.cpp tests/fakes.cpp protocols/rfc_6455/unit_protocol.cpp \
+               tests/unit_core.cpp tests/fakes.cpp tests/unit_lua_bindings.cpp \
+               protocols/rfc_6455/unit_protocol.cpp \
                scriptloader/unit_scriptloader.cc mysql/unit_mysql.cpp
 
 # CI runs `make tidy TIDY_FLAGS=--warnings-as-errors=*` so any finding fails.

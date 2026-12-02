@@ -586,6 +586,58 @@ void selectorAnswersUnknownChannelWith404() {
     ::close(fds[1]);
 }
 
+void selectorAnswersFullChannelWith503() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    directory.room = false;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+    std::string response = readAll(fds[1]);
+
+    CHECK(response.find("HTTP/1.1 503 Service Unavailable") == 0);
+    CHECK(response.find("101") == std::string::npos);
+    CHECK(directory.routed.empty());
+    ::close(fds[1]);
+}
+
+void registryHasRoomOnlyInChannelsThatAreNotFull() {
+    ChannelRegistry registry;
+    auto open = std::make_unique<FakeChannel>(ChannelRecord{1, "Open", "open", ""});
+    auto full = std::make_unique<FakeChannel>(ChannelRecord{2, "Full", "full", ""});
+    full->full = true;
+    registry.add("open", std::move(open));
+    registry.add("full", std::move(full));
+
+    CHECK(registry.hasRoom("open"));
+    CHECK(!registry.hasRoom("full"));
+    CHECK(!registry.hasRoom("missing"));
+}
+
+void channelClosesConnectionsOverTheLimit() {
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, std::make_unique<RecordingScript>(), 1);
+    channel.start();
+    int first[2], second[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, first) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, second) == 0);
+    channel.addConnection(std::make_unique<Connection>(first[0], std::make_unique<RFC_6455>()));
+    CHECK(channel.isFull());
+
+    channel.addConnection(std::make_unique<Connection>(second[0], std::make_unique<RFC_6455>()));
+
+    CHECK(channel.usersConnected() == 1);
+    // Close frame with status 1013 (Try Again Later).
+    CHECK(readBytes(second[1], 4).substr(0, 4) == std::string("\x88\x11\x03\xf5", 4));
+    ::close(first[1]);
+    ::close(second[1]);
+    channel.stop();
+}
+
 void selectorClosesUnknownChannelWithoutRouting() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -685,6 +737,37 @@ void selectorHangsUpOnSilentClients() {
     ::close(fds[1]);
 }
 
+void selectorTimesOutClientsThatTrickleBytes() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(200));
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    std::atomic<bool> hungUp{false};
+    // One byte every 20 ms: each read finishes well inside the timeout, but
+    // the whole request would take several seconds.
+    std::thread client([&] {
+        for (char c : HANDSHAKE) {
+            if (::send(fds[1], &c, 1, MSG_NOSIGNAL) != 1) {
+                hungUp = true;
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    });
+    auto started = std::chrono::steady_clock::now();
+
+    selector.handle(fds[0]);
+    auto took = std::chrono::steady_clock::now() - started;
+    client.join();
+
+    CHECK(took < std::chrono::seconds(1));
+    CHECK(directory.routed.empty());
+    CHECK(hungUp);
+    ::close(fds[1]);
+}
+
 void selectorReadsHandshakeSplitAcrossPackets() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -749,6 +832,32 @@ void channelReadsWholeBurstFromOneEvent() {
     channel.stop();
 }
 
+void channelRefusesDuplicateConnectionID() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, std::move(owned));
+    channel.start();
+    int first[2], second[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, first) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, second) == 0);
+    channel.addConnection(std::make_unique<Connection>(first[0], std::make_unique<RFC_6455>(), "same"));
+
+    channel.addConnection(std::make_unique<Connection>(second[0], std::make_unique<RFC_6455>(), "same"));
+
+    CHECK(channel.usersConnected() == 1);
+    CHECK(script->count("onConnect") == 1);
+    char byte;
+    CHECK(::recv(second[1], &byte, 1, 0) == 0);  // duplicate was hung up on
+    // The first connection still works.
+    std::string hello = RFC_6455().encode("hello");
+    CHECK(::send(first[1], hello.c_str(), hello.size(), 0) == (ssize_t) hello.size());
+    CHECK(waitFor([&] { return script->messages().size() == 1; }));
+    ::close(first[1]);
+    ::close(second[1]);
+    channel.stop();
+}
+
 void channelRemovesConnectionWhenClientHangsUp() {
     ChannelRecord record = {1, "Chat", "chat", "-- script"};
     Channel channel(record, std::make_unique<RecordingScript>());
@@ -801,6 +910,88 @@ void channelAnswersControlFrames() {
     CHECK(received.size() == 1 && received[0] == "hello");
     ::close(fds[1]);
     channel.stop();
+}
+
+void channelDropsClientsThatStopReading() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, std::move(owned));
+    channel.start();
+    int slow[2], fast[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, slow) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fast) == 0);
+    channel.addConnection(std::make_unique<Connection>(slow[0], std::make_unique<RFC_6455>()));
+    channel.addConnection(std::make_unique<Connection>(fast[0], std::make_unique<RFC_6455>()));
+    std::string slowID = script->connected()[0];
+    auto started = std::chrono::steady_clock::now();
+
+    // 20 MB to a client that never reads: each send used to block, holding
+    // the channel lock, once the socket buffer was full.
+    for (int i = 0; i < 20; ++i) {
+        channel.sendTo(slowID, std::string(size_t{1024} * 1024, 'x'));
+    }
+
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+    CHECK(waitFor([&] { return channel.usersConnected() == 1; }));
+    // The other client is still served.
+    std::string hello = RFC_6455().encode("hello");
+    CHECK(::send(fast[1], hello.c_str(), hello.size(), 0) == (ssize_t) hello.size());
+    CHECK(waitFor([&] { return script->messages().size() == 1; }));
+    ::close(slow[1]);
+    ::close(fast[1]);
+    channel.stop();
+}
+
+void channelSendsQueuedDataWhenClientCatchesUp() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, std::move(owned));
+    channel.start();
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    channel.addConnection(std::make_unique<Connection>(fds[0], std::make_unique<RFC_6455>()));
+    std::string id = script->connected()[0];
+    // Larger than a socket buffer, so most of it waits in the queue.
+    std::string big(size_t{4} * 1024 * 1024, 'y');
+    std::string expected = RFC_6455().encode(big);
+
+    channel.sendTo(id, big);
+    std::string received;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (received.size() < expected.size() && std::chrono::steady_clock::now() < deadline) {
+        received += readBytes(fds[1], expected.size() - received.size());
+    }
+
+    CHECK(received == expected);
+    CHECK(channel.usersConnected() == 1);
+    ::close(fds[1]);
+    channel.stop();
+}
+
+void registryBeatsWithoutHoldingItsLock() {
+    // A channel whose beat waits until the registry answers a lookup.
+    class SlowChannel : public FakeChannel {
+    public:
+        SlowChannel(ChannelRegistry &channelRegistry, ChannelRecord channelRecord)
+                : FakeChannel(std::move(channelRecord)), registry(channelRegistry) {}
+
+        void doBeat() override { lookedUp = registry.exists("other"); }
+
+        ChannelRegistry &registry;
+        bool lookedUp{false};
+    };
+    ChannelRegistry registry;
+    auto owned = std::make_unique<SlowChannel>(registry, ChannelRecord{1, "Slow", "slow", ""});
+    SlowChannel *slow = owned.get();
+    registry.add("slow", std::move(owned));
+    registry.add("other", std::make_unique<FakeChannel>(ChannelRecord{2, "Other", "other", ""}));
+
+    // With the lock held during beats, exists() would deadlock here.
+    registry.beatAll();
+
+    CHECK(slow->lookedUp);
 }
 
 void channelDisconnectsOversizedMessage() {
@@ -1014,17 +1205,25 @@ int main() {
     RUN(selectorAnswersHandshakeWithSwitchingProtocols);
     RUN(selectorAnswersUnknownChannelWith404);
     RUN(selectorClosesUnknownChannelWithoutRouting);
+    RUN(selectorAnswersFullChannelWith503);
+    RUN(registryHasRoomOnlyInChannelsThatAreNotFull);
+    RUN(channelClosesConnectionsOverTheLimit);
     RUN(selectorRoutesNothingWhenDirectoryRejects);
     RUN(selectorClosesUnroutableConnections);
     RUN(selectorTimesOutSilentClients);
     RUN(selectorRoutesNothingFromSilentClients);
     RUN(selectorHangsUpOnSilentClients);
     RUN(selectorReadsHandshakeSplitAcrossPackets);
+    RUN(selectorTimesOutClientsThatTrickleBytes);
     RUN(sendToClosedPeerReturnsError);
     RUN(channelReadsWholeBurstFromOneEvent);
     RUN(channelAnswersControlFrames);
     RUN(channelDisconnectsOversizedMessage);
+    RUN(channelDropsClientsThatStopReading);
+    RUN(channelSendsQueuedDataWhenClientCatchesUp);
+    RUN(registryBeatsWithoutHoldingItsLock);
     RUN(channelRemovesConnectionWhenClientHangsUp);
+    RUN(channelRefusesDuplicateConnectionID);
     RUN(selectorThreadStopsPromptly);
     RUN(heartbeatBeatsOnScheduleWithoutConnections);
     RUN(heartbeatDoesNotBeatBeforeInterval);

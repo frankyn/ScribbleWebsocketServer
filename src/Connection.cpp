@@ -1,3 +1,4 @@
+#include <cerrno>
 #include <random>
 #include <utility>
 #include "Connection.h"
@@ -5,7 +6,11 @@
 namespace scribble {
 
 Connection::Connection(int desc, std::unique_ptr<WSProtocol> proto)
-        : uniqueID(generateID(10)), socket(desc), protocol(std::move(proto)) {
+        : Connection(desc, std::move(proto), generateID(10)) {
+}
+
+Connection::Connection(int desc, std::unique_ptr<WSProtocol> proto, std::string id)
+        : uniqueID(std::move(id)), socket(desc), protocol(std::move(proto)) {
 }
 
 Connection::~Connection() = default;
@@ -55,8 +60,44 @@ int Connection::send(const void *data, size_t len) {
 }
 
 int Connection::sendMessage(const std::string &message, WSOpcode opcode) {
+    // Checked before queueing, so one message of any size can always wait.
+    if (sendFailed || pendingBytes() > maxPendingBytes) {
+        sendFailed = true;
+        return -1;
+    }
     std::string encoded = protocol->encode(message, opcode);
-    return send(encoded.c_str(), encoded.length());
+    outbox += encoded;
+    if (!flush()) {
+        return -1;
+    }
+    return static_cast<int>(encoded.size());
+}
+
+bool Connection::flush() {
+    while (!sendFailed && outPos < outbox.size()) {
+        long sent = socket.sendNonBlocking(outbox.data() + outPos, outbox.size() - outPos);
+        if (sent > 0) {
+            outPos += static_cast<size_t>(sent);
+        } else if (sent < 0 && errno == EINTR) {
+            continue;
+        } else if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            break;  // the channel calls flush() again when epoll says writable
+        } else {
+            sendFailed = true;
+        }
+    }
+    if (outPos == outbox.size()) {
+        outbox.clear();
+        outPos = 0;
+    } else if (outPos > outbox.size() / 2) {
+        outbox.erase(0, outPos);
+        outPos = 0;
+    }
+    return !sendFailed;
+}
+
+size_t Connection::pendingBytes() const {
+    return outbox.size() - outPos;
 }
 
 int Connection::close() {
