@@ -1,5 +1,5 @@
 CC=g++
-CFLAGS=-c -Wall
+CFLAGS=-c -Wall -std=c++11 -pthread
 LDFLAGS= -pthread
 UNITSOURCES =  unit_protocol.cpp  
 SOURCES= RFC_6455.h RFC_6455.cpp base64/base64.h base64/base64.c sha1/sha1.h sha1/sha1.cpp ../WSProtocol.h

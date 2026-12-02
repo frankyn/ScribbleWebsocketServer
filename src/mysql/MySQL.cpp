@@ -4,6 +4,8 @@
 MySQL::MySQL() {
     isOpenDB = false;
     affectedRows = 0;
+    // Rows left from an earlier query must not mix with this one's.
+    tableResults.clear();
     mysql_init(&connectionID);
 }
 
@@ -42,9 +44,7 @@ int MySQL::exec(std::string q) {
 }
 
 int MySQL::update(std::string q) {
-    query(q);
-
-    return 1;
+    return query(q);
 }
 
 int MySQL::query(std::string q) {
@@ -65,7 +65,7 @@ int MySQL::query(std::string q) {
             while ((row = mysql_fetch_row(result))) {
                 std::vector <std::string> val;
                 for (i = 0; i < num_fields; i++) {
-                    val.push_back(row[i]);
+                    val.push_back(row[i] ? row[i] : "");  // NULL column
                 }
                 tableResults.push_back(val);
             }
@@ -88,6 +88,9 @@ int MySQL::query(std::string q) {
 
 std::vector <std::string> MySQL::next() {
     std::vector <std::string> returnVal;
+    if (tableResults.empty()) {
+        return returnVal;
+    }
 
     returnVal = tableResults.front();
     tableResults.erase(tableResults.begin());

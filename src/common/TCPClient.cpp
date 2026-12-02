@@ -48,7 +48,7 @@ int TCPClient::connect(const char *ip, const char *port) {
         }
 
         if (p == NULL) {
-            throw "failed to connect";
+            throw LogString("failed to connect");
         }
 
         inet_ntop(p->ai_family, get_in_addr((struct sockaddr *) p->ai_addr), s, sizeof s);
