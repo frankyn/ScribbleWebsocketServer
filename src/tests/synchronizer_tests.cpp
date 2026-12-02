@@ -136,6 +136,49 @@ void synchronizerSkipsChannelsThatFailToCreate() {
     CHECK(registry.size() == 0);
 }
 
+void synchronizerSkipsChannelsThatFailToStart() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    factory.failStart = true;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "broken script");
+
+    bool synced = sync.sync();
+
+    CHECK(synced);
+    CHECK(registry.size() == 0);
+}
+
+void synchronizerSurvivesChannelsThatThrowOnStart() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    factory.throwOnStart = true;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+
+    bool synced = sync.sync();  // must not throw
+
+    CHECK(synced);
+    CHECK(registry.size() == 0);
+}
+
+void synchronizerRetriesChannelsThatFailedToStart() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    factory.failStart = true;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+    sync.sync();
+    factory.failStart = false;
+
+    sync.sync();
+
+    CHECK(registry.exists("chat"));
+}
+
 }  // namespace
 
 void runChannelSynchronizerTests() {
@@ -148,4 +191,7 @@ void runChannelSynchronizerTests() {
     RUN(synchronizerSkipsSyncBeforeIntervalElapses);
     RUN(synchronizerSyncsAfterIntervalElapses);
     RUN(synchronizerSkipsChannelsThatFailToCreate);
+    RUN(synchronizerSkipsChannelsThatFailToStart);
+    RUN(synchronizerSurvivesChannelsThatThrowOnStart);
+    RUN(synchronizerRetriesChannelsThatFailedToStart);
 }

@@ -11,6 +11,11 @@ static const int QUEUE_POLL_MS = 500;
 // Larger opening requests are rejected.
 static const size_t MAX_HANDSHAKE_BYTES = 8192;
 
+// Sent when the opening request is not a valid WebSocket upgrade.
+static const std::string BAD_REQUEST_RESPONSE =
+        "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nSec-WebSocket-Version: 13\r\n"
+        "Content-Length: 0\r\n\r\n";
+
 // Sent instead of the upgrade when the requested channel is full.
 static const std::string FULL_RESPONSE =
         "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
@@ -98,7 +103,8 @@ bool ChannelSelector::routeAfterHandshake(std::unique_ptr<Connection> &connectio
     Log("Channel Selector: handshake received");
     WSAttributes attributes;
     if (connection->handshake(request, &attributes) != 0) {
-        Log("Channel Selector: unable to find protocol");
+        Log("Channel Selector: not a valid WebSocket request");
+        connection->send(BAD_REQUEST_RESPONSE.c_str(), BAD_REQUEST_RESPONSE.length());
         return false;
     }
     if (!channels.exists(attributes.channel)) {

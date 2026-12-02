@@ -10,6 +10,8 @@ namespace scribble {
 
 std::unique_ptr<ManagedChannel> FakeChannelFactory::create(const ChannelRecord &record) {
     auto channel = std::make_unique<FakeChannel>(record);
+    channel->failStart = failStart;
+    channel->throwOnStart = throwOnStart;
     created.push_back(channel.get());
     return channel;
 }

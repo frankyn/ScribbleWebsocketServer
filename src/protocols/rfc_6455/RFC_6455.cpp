@@ -1,5 +1,7 @@
+#include <cctype>
 #include <cstdint>
-#include <iostream>
+#include <map>
+#include <vector>
 #include "RFC_6455.h"
 
 namespace scribble {
@@ -9,35 +11,120 @@ RFC_6455::RFC_6455() = default;
 RFC_6455::~RFC_6455() = default;
 
 namespace {
-    // Text between `start` and the next `end` (or the end of input), or ""
-    // if `start` does not occur.
-    std::string between(const std::string &input, const std::string &start,
-                        const std::string &end) {
-        std::string::size_type from = input.find(start);
-        if (from == std::string::npos) {
+    std::string lowercase(std::string text) {
+        for (char &c : text) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        return text;
+    }
+
+    std::string trim(const std::string &text) {
+        const char *space = " \t";
+        std::string::size_type first = text.find_first_not_of(space);
+        if (first == std::string::npos) {
             return {};
         }
-        from += start.length();
-        std::string::size_type to = input.find(end, from);
-        return to == std::string::npos ? input.substr(from) : input.substr(from, to - from);
+        return text.substr(first, text.find_last_not_of(space) - first + 1);
+    }
+
+    // Whether a comma-separated header value lists `token` (case-insensitive),
+    // as in "Connection: keep-alive, Upgrade".
+    bool listsToken(const std::string &value, const std::string &token) {
+        std::string::size_type start = 0;
+        while (start <= value.size()) {
+            std::string::size_type comma = value.find(',', start);
+            std::string item = value.substr(start, comma == std::string::npos ? std::string::npos
+                                                                               : comma - start);
+            if (lowercase(trim(item)) == token) {
+                return true;
+            }
+            if (comma == std::string::npos) {
+                break;
+            }
+            start = comma + 1;
+        }
+        return false;
+    }
+
+    // The opening request: method line and headers (names lowercased).
+    struct Request {
+        std::string method, target, httpVersion;
+        std::map<std::string, std::string> headers;
+    };
+
+    // Splits an HTTP request head into lines. The final line may lack its
+    // CRLF. Returns false if the request line is malformed.
+    bool parseRequest(const std::string &input, Request &request) {
+        std::vector<std::string> lines;
+        std::string::size_type start = 0;
+        while (start < input.size()) {
+            std::string::size_type end = input.find("\r\n", start);
+            if (end == start) {
+                break;  // blank line: end of headers
+            }
+            lines.push_back(input.substr(start, end == std::string::npos ? std::string::npos
+                                                                          : end - start));
+            if (end == std::string::npos) {
+                break;
+            }
+            start = end + 2;
+        }
+        if (lines.empty()) {
+            return false;
+        }
+        // "GET /chat HTTP/1.1"
+        const std::string &first = lines[0];
+        std::string::size_type space1 = first.find(' ');
+        std::string::size_type space2 = first.rfind(' ');
+        if (space1 == std::string::npos || space1 == space2) {
+            return false;
+        }
+        request.method = first.substr(0, space1);
+        request.target = first.substr(space1 + 1, space2 - space1 - 1);
+        request.httpVersion = first.substr(space2 + 1);
+        for (size_t i = 1; i < lines.size(); ++i) {
+            std::string::size_type colon = lines[i].find(':');
+            if (colon == std::string::npos) {
+                continue;
+            }
+            request.headers[lowercase(trim(lines[i].substr(0, colon)))] =
+                    trim(lines[i].substr(colon + 1));
+        }
+        return true;
+    }
+
+    std::string header(const Request &request, const std::string &name) {
+        auto it = request.headers.find(name);
+        return it == request.headers.end() ? std::string() : it->second;
     }
 }
 
 int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
-    /*Grab Version*/
-    if (input.empty()) return -1;
-    response->version = between(input, "Sec-WebSocket-Version: ", "\r\n");
+    // RFC 6455 section 4.2.1: a GET over HTTP/1.1 or later that asks to
+    // upgrade to websocket, version 13, with a key. Header names are
+    // case-insensitive.
+    Request request;
+    if (!parseRequest(input, request) || request.method != "GET" ||
+        !request.httpVersion.starts_with("HTTP/1.") || request.httpVersion == "HTTP/1.0" ||
+        request.target.empty() || request.target[0] != '/') {
+        return -1;
+    }
+    if (!listsToken(header(request, "upgrade"), "websocket") ||
+        !listsToken(header(request, "connection"), "upgrade")) {
+        return -1;
+    }
+    response->version = header(request, "sec-websocket-version");
     if (response->version != "13") return -1;
-    /*Grab Channel Name*/
-    response->channel = between(input, "GET /", " HTTP/1.1");
+    std::string clientKey = header(request, "sec-websocket-key");
+    if (clientKey.empty()) return -1;
+    // The channel is the path without its leading "/" or any query string.
+    response->channel = request.target.substr(1, request.target.find('?') - 1);
     /*Create Server Response*/
     const std::string GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     std::string handshake = "HTTP/1.1 101 Switching Protocols\r\n";
     handshake += "Upgrade: websocket\r\n";
     handshake += "Connection: Upgrade\r\n";
     handshake += "Sec-WebSocket-Accept: ";
-    std::string clientKey = between(input, "Sec-WebSocket-Key: ", "\r\n");
-    if (clientKey.empty()) return -1;
     std::string inputKey = clientKey + GUID;
     unsigned digest[5];
     unsigned char longDigest[20];
@@ -45,8 +132,7 @@ int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
     sha1.Reset();
     sha1.Input(inputKey.c_str(), static_cast<unsigned>(inputKey.length()));  // a short header value
     if (!sha1.Result(digest)) {
-        std::cout << "Sha1: Error ocurred creating the digest" << std::endl;
-        return -1;
+        return -1;  // the caller logs the failed handshake
     }
     for (int i = 0, j = 0; i < 5; i++) {
         longDigest[j++] = static_cast<unsigned char>(digest[i] >> 24);
