@@ -32,8 +32,11 @@ MAKEALL: $(BUILDDIRS)
 	$(CC) $(CFLAGS) $< -o $@
 
 # Unit tests that need no database or network.
-COMMON = common/Logger.cpp
-TEST_SOURCES = tests/unit_core.cpp $(COMMON)
+COMMON = common/Logger.cpp common/SocketClass.cpp common/TCPClient.cpp
+PROTOCOL = protocols/rfc_6455/RFC_6455.cpp protocols/rfc_6455/sha1/sha1.cpp \
+           protocols/rfc_6455/base64/base64.c
+TEST_SOURCES = tests/unit_core.cpp Connection.cpp ChannelRegistry.cpp \
+               ChannelSynchronizer.cpp DatabaseChannelSource.cpp $(COMMON) $(PROTOCOL)
 
 unit: tests/unit_core
 

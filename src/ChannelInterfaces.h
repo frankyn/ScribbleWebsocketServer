@@ -1,0 +1,92 @@
+#ifndef CHANNEL_INTERFACES_HEADER
+#define CHANNEL_INTERFACES_HEADER
+
+#include <string>
+#include <vector>
+
+class Connection;
+
+/*
+    Abstractions shared by the channel components. Each consumer depends
+    only on the interface it needs:
+
+        ChannelSelector     -> ChannelDirectory (route a new connection)
+        ChannelSynchronizer -> ChannelSource, ChannelFactory
+        Lua bindings        -> ChannelActions
+        ChannelRegistry     -> ManagedChannel
+*/
+
+// One row of the `apps` table: a channel and the script that drives it.
+struct ChannelRecord {
+    int id;
+    std::string name;     // display name
+    std::string channel;  // key clients connect with: ws://host:port/<channel>
+    std::string script;   // Lua source
+};
+
+// Where channel definitions come from (the database, a file, a test).
+class ChannelSource {
+public:
+    virtual ~ChannelSource() {}
+
+    // Fills `records`; returns false if the source could not be read.
+    virtual bool loadAll(std::vector<ChannelRecord> &records) = 0;
+};
+
+// Operations a channel script may perform.
+class ChannelActions {
+public:
+    virtual ~ChannelActions() {}
+
+    // Send to every connection except `fromID`.
+    virtual int broadcast(const std::string &fromID, const std::string &message) = 0;
+
+    virtual int sendTo(const std::string &connectionID, const std::string &message) = 0;
+
+    virtual void disconnect(const std::string &connectionID) = 0;
+};
+
+// A running channel, as the registry and server see it.
+class ManagedChannel {
+public:
+    virtual ~ManagedChannel() {}
+
+    virtual std::string getName() = 0;
+
+    virtual std::string currentScript() = 0;
+
+    // Queue a new script; it is loaded on the next beat.
+    virtual void updateScript(const std::string &script) = 0;
+
+    // Takes ownership of the connection.
+    virtual void addConnection(Connection *connection) = 0;
+
+    virtual void doBeat() = 0;
+
+    virtual int usersConnected() = 0;
+
+    virtual void start() = 0;
+
+    // Ask the channel to stop and wait for it.
+    virtual void stop() = 0;
+};
+
+// Builds a channel from its record. The caller owns the result.
+class ChannelFactory {
+public:
+    virtual ~ChannelFactory() {}
+
+    virtual ManagedChannel *create(const ChannelRecord &record) = 0;
+};
+
+// Finds the channel a new connection asked for.
+class ChannelDirectory {
+public:
+    virtual ~ChannelDirectory() {}
+
+    // Hands the connection to the channel and returns true, or returns false
+    // (caller keeps ownership) if no such channel exists.
+    virtual bool route(const std::string &channel, Connection *connection) = 0;
+};
+
+#endif

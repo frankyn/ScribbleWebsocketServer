@@ -16,6 +16,11 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "../ChannelInterfaces.h"
+#include "../ChannelRegistry.h"
+#include "../ChannelSynchronizer.h"
+#include "../Connection.h"
+#include "../protocols/rfc_6455/RFC_6455.h"
 #include "../common/Logger.h"
 
 // ---- Fakes ---------------------------------------------------------------
@@ -27,11 +32,149 @@ public:
     std::vector<LogString> lines;
 };
 
+class FakeChannel : public ManagedChannel {
+public:
+    explicit FakeChannel(const ChannelRecord &record)
+            : record(record), started(false), stopped(false), beats(0) {}
+
+    ~FakeChannel() {
+        for (size_t i = 0; i < connections.size(); ++i) {
+            delete connections[i];
+        }
+    }
+
+    std::string getName() { return record.name; }
+
+    std::string currentScript() { return pendingScript.empty() ? record.script : pendingScript; }
+
+    void updateScript(const std::string &script) { pendingScript = script; }
+
+    void addConnection(Connection *connection) { connections.push_back(connection); }
+
+    void doBeat() { ++beats; }
+
+    int usersConnected() { return connections.size(); }
+
+    void start() { started = true; }
+
+    void stop() { stopped = true; }
+
+    ChannelRecord record;
+    std::string pendingScript;
+    std::vector<Connection *> connections;
+    bool started, stopped;
+    int beats;
+};
+
+class FakeChannelFactory : public ChannelFactory {
+public:
+    ManagedChannel *create(const ChannelRecord &record) {
+        FakeChannel *channel = new FakeChannel(record);
+        created.push_back(channel);
+        return channel;
+    }
+
+    std::vector<FakeChannel *> created;  // owned by the registry
+};
+
+class FakeChannelSource : public ChannelSource {
+public:
+    FakeChannelSource() : available(true) {}
+
+    bool loadAll(std::vector<ChannelRecord> &out) {
+        if (!available) {
+            return false;
+        }
+        out = records;
+        return true;
+    }
+
+    void put(int id, const std::string &name, const std::string &channel,
+             const std::string &script) {
+        ChannelRecord record = {id, name, channel, script};
+        records.push_back(record);
+    }
+
+    std::vector<ChannelRecord> records;
+    bool available;
+};
+
 // ---- Helpers -------------------------------------------------------------
 
 #define RUN(test) do { test(); std::cout << "PASS " #test << std::endl; } while (0)
 
 // ---- Tests ---------------------------------------------------------------
+
+void registryRoutesToKnownChannelsOnly() {
+    ChannelRegistry registry;
+    ChannelRecord record = {1, "Chat", "chat", "-- lua"};
+    FakeChannel *chat = new FakeChannel(record);
+    assert(registry.add("chat", chat));
+    assert(!registry.add("chat", new FakeChannel(record)));  // duplicate is deleted
+
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection *connection = new Connection(fds[0], new RFC_6455());
+
+    assert(!registry.route("missing", connection));
+    assert(registry.route("chat", connection));  // ownership moves to channel
+    assert(chat->usersConnected() == 1);
+    assert(registry.usersConnected() == 1);
+    assert(registry.names() == "Chat\n");
+
+    registry.beatAll();
+    assert(chat->beats == 1);
+
+    registry.stopAll();
+    assert(chat->stopped);
+    ::close(fds[1]);
+}
+
+void synchronizerStartsNewChannelsAndQueuesScriptUpdates() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, 30);
+
+    source.put(1, "Chat", "chat", "v1");
+    assert(sync.sync());
+    assert(factory.created.size() == 1);
+    assert(factory.created[0]->started);
+    assert(registry.find("chat") == factory.created[0]);
+
+    // Same script: nothing changes.
+    assert(sync.sync());
+    assert(factory.created.size() == 1);
+    assert(factory.created[0]->pendingScript.empty());
+
+    // Changed script is queued on the existing channel; new channel is added.
+    source.records[0].script = "v2";
+    source.put(2, "Draw", "draw", "d1");
+    assert(sync.sync());
+    assert(factory.created.size() == 2);
+    assert(factory.created[0]->pendingScript == "v2");
+    assert(registry.size() == 2);
+
+    source.available = false;
+    assert(!sync.sync());
+}
+
+void synchronizerHonoursInterval() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, 30);
+
+    source.put(1, "Chat", "chat", "v1");
+    assert(sync.syncIfDue(1000));
+    assert(factory.created.size() == 1);
+
+    source.put(2, "Draw", "draw", "d1");
+    sync.syncIfDue(1010);  // too soon
+    assert(factory.created.size() == 1);
+    sync.syncIfDue(1031);
+    assert(factory.created.size() == 2);
+}
 
 void loggerWritesToInjectedSink() {
     MemoryLogSink sink;
@@ -48,6 +191,9 @@ int main() {
 
     RUN(loggerWritesToInjectedSink);
     Logger::Instance()->setSink(&quiet);
+    RUN(registryRoutesToKnownChannelsOnly);
+    RUN(synchronizerStartsNewChannelsAndQueuesScriptUpdates);
+    RUN(synchronizerHonoursInterval);
 
     Logger::Instance()->setSink(NULL);
     std::cout << "All core tests passed" << std::endl;
