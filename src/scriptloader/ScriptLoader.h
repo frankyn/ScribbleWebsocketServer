@@ -14,7 +14,6 @@ extern "C" {
 #define SCRIPT_LOADER_HEADER
 
 namespace scribble {
-
 class Lua_State {
 public:
     Lua_State() : m_state(lua_open()) {}
@@ -52,7 +51,6 @@ private:
 
     Lua_State m_state;
 };
-
 }  // namespace scribble
 
 #endif
