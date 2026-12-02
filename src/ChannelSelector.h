@@ -20,13 +20,9 @@
 class ChannelSelector : public ThreadClass {
 public:
     ChannelSelector(ConnectionsWaiting *, std::map<std::string, ManagedChannel *> *);
-
     ~ChannelSelector();
-
     void Setup();
-
     void Execute(void *);
-
     void setStatus(int);
 
 private:

@@ -6,33 +6,26 @@
 ListenerClass::ListenerClass()
         : channelFactory(std::vector<std::string>(1, "lualibs/json.lua")) {
     config.load("config/config.lua");
-
     // Load in config file values
     config.focusVar("config");
-
     queue = config.getTableValue_int("connection_queue");
     maxSelectors = config.getTableValue_int("channel_selectors");
     elapseUpdateCheck = config.getTableValue_int("script_update_delay");
     port = config.getTableValue_int("port");
-
     appDB.connect(config.getTableValue_str("db_host"),
                   config.getTableValue_str("db_username"),
                   config.getTableValue_str("db_password"),
                   config.getTableValue_str("db_database"));
-
     status = 1;
     Start(this);
 }
 
 ListenerClass::~ListenerClass() {
     Wait();
-
     for (int i = 0; i < maxSelectors; ++i) {
         chselect[i]->Wait();
         delete chselect[i];
     }
-
-
     std::map<std::string, ManagedChannel *>::iterator it = channels.begin();
     for (; it != channels.end(); ++it) {
         delete it->second;  // stops and joins the channel thread
@@ -44,15 +37,12 @@ void ListenerClass::setStatus(int s) {
     for (int i = 0; i < maxSelectors; ++i) {
         chselect[i]->setStatus(s);
     }
-
     std::map<std::string, ManagedChannel *>::iterator it = channels.begin();
-
     for (; it != channels.end(); ++it) {
         if (s == 0) {
             it->second->stop();
         }
     }
-
     status = s;
 }
 
@@ -71,24 +61,18 @@ void ListenerClass::Setup() {
     //   on users.userid = assoc.userid
     int ret_val = appDB.query("select * from apps");
     assert(ret_val != 0);
-
-
     while (appDB.hasNext()) {
         addChannel(appDB.next());
     }
-
     chselect = (ChannelSelector **) malloc(sizeof(ChannelSelector *) *
                                            maxSelectors);
     for (int i = 0; i < maxSelectors; ++i) {
         chselect[i] = new ChannelSelector(&connectionsWaiting, &channels);
     }
-
     bool ret_bool = listenerSocket.bind(port);
     assert(ret_bool);
-
     ret_bool = listenerSocket.listen(queue);
     assert(ret_bool);
-
     listenerSocket.setTimeout(listenerSocket.getSocket(), 25, 0);
     Log("Listener: Starting");
 }
@@ -98,10 +82,8 @@ void ListenerClass::Execute(void *arg) {
     while (status) {
         //Check for updated scripts and new channels.
         checkForUpdates();
-
         //Call doBeat to tell LUA Scripts to call onBeat
         doBeat();
-
         if ((incomingFD = listenerSocket.accept()) > 0) {
             Log("Listener: New Connection");
             handleConnection(incomingFD);
@@ -129,10 +111,8 @@ int ListenerClass::checkForUpdates() {
     time_t time_now = time(NULL);
     if (difftime(time_now, lastUpdateCheck) > elapseUpdateCheck) {
         lastUpdateCheck = time_now;
-
         int ret_val = appDB.query("select * from apps");
         assert(ret_val != 0);
-
         while (appDB.hasNext()) {
             std::vector <std::string> l = appDB.next();
             std::map<std::string, ManagedChannel *>::iterator it;

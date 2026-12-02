@@ -13,6 +13,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -71,29 +72,78 @@ void connectionQueueWakesWaitingConsumer() {
     assert(received == 42);
 }
 
-void connectionBuffersPartialMessages() {
+void connectionHoldsBackPartialFrame() {
     int fds[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], new RFC_6455());
-
     std::string message;
     connection.appendIncoming("\x81\x05Hel");  // frame cut short
-    assert(!connection.nextMessage(message));
 
+    bool delivered = connection.nextMessage(message);
+
+    assert(!delivered);
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionDeliversFrameOnceComplete() {
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    std::string message;
+    connection.appendIncoming("\x81\x05Hel");
     connection.appendIncoming("lo");
-    assert(connection.nextMessage(message));
-    assert(message == "Hello");
-    assert(!connection.nextMessage(message));
 
+    bool delivered = connection.nextMessage(message);
+
+    assert(delivered);
+    assert(message == "Hello");
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionDeliversEachMessageOnce() {
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    std::string message;
+    connection.appendIncoming("\x81\x05Hello");
+    connection.nextMessage(message);
+
+    bool deliveredAgain = connection.nextMessage(message);
+
+    assert(!deliveredAgain);
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionJoinsFragmentsIntoOneMessage() {
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    std::string message;
     // Fragments ending in a final frame decode as one message.
     connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 13));
-    assert(connection.nextMessage(message) && message == "Hello");
 
-    // Two complete messages in one read are both delivered.
+    bool delivered = connection.nextMessage(message);
+
+    assert(delivered && message == "Hello");
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionDeliversTwoMessagesFromOneRead() {
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+    std::string first, second;
     connection.appendIncoming(std::string("\x81\x02hi\x81\x03you", 9));
-    assert(connection.nextMessage(message) && message == "hi");
-    assert(connection.nextMessage(message) && message == "you");
 
+    bool deliveredFirst = connection.nextMessage(first);
+    bool deliveredSecond = connection.nextMessage(second);
+
+    assert(deliveredFirst && first == "hi");
+    assert(deliveredSecond && second == "you");
     connection.close();
     ::close(fds[1]);
 }
@@ -104,8 +154,8 @@ void connectionSendMessageEncodes() {
     Connection connection(fds[0], new RFC_6455());
 
     connection.sendMessage("Hello");
-    assert(readAll(fds[1]) == "\x81\x05Hello");
 
+    assert(readAll(fds[1]) == "\x81\x05Hello");
     connection.close();
     ::close(fds[1]);
 }
@@ -113,11 +163,14 @@ void connectionSendMessageEncodes() {
 void connectionCloseIsIdempotent() {
     int fds[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    {
-        Connection connection(fds[0], new RFC_6455());
-        connection.close();
-        // The destructor must not close fds[0] again (it may be reused).
-    }
+    Connection *connection = new Connection(fds[0], new RFC_6455());
+    connection->close();
+    int reused = ::dup(fds[1]);  // takes the lowest free descriptor: fds[0]
+
+    delete connection;  // must not close fds[0] again
+
+    assert(::fcntl(reused, F_GETFD) != -1);
+    ::close(reused);
     ::close(fds[1]);
 }
 
@@ -384,7 +437,11 @@ int main() {
     RUN(connectionQueueHandsOffInOrder);
     RUN(connectionQueuePopTimesOutWhenEmpty);
     RUN(connectionQueueWakesWaitingConsumer);
-    RUN(connectionBuffersPartialMessages);
+    RUN(connectionHoldsBackPartialFrame);
+    RUN(connectionDeliversFrameOnceComplete);
+    RUN(connectionDeliversEachMessageOnce);
+    RUN(connectionJoinsFragmentsIntoOneMessage);
+    RUN(connectionDeliversTwoMessagesFromOneRead);
     RUN(connectionSendMessageEncodes);
     RUN(connectionCloseIsIdempotent);
     RUN(registryAddAcceptsNewKey);
