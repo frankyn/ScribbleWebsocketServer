@@ -187,8 +187,17 @@ public:
         return true;
     }
 
-    bool known{true};   // what exists() reports
-    bool accept{true};  // whether route() succeeds
+    // Returned by exists(), which the selector asks before it upgrades a
+    // connection. True by default, so every channel is known; a test sets it
+    // to false to make the selector refuse the channel with a 404.
+    bool known{true};
+
+    // Decides whether route() takes the connection. True by default; a test
+    // sets it to false to act out a channel that was removed between the
+    // exists() check and routing, so the selector must close the connection.
+    bool accept{true};
+
+    // Each (channel, connection) pair that route() accepted, in order.
     std::vector<std::pair<std::string, Connection *> > routed;
 };
 
@@ -464,25 +473,47 @@ void selectorRoutesAfterHandshake() {
     ::close(fds[1]);
 }
 
-void selectorRejectsUnknownChannelWith404() {
+void selectorAnswersUnknownChannelWith404() {
+    // Arrange
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
     FakeDirectory directory;
     directory.known = false;
     ChannelSelector selector(queue, protocols, directory);
-
     int fds[2];
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
+    // Act
     selector.handle(fds[0]);
-
-    CHECK(directory.routed.empty());
     std::string response = readAll(fds[1]);
+
+    // Assert
     CHECK(response.find("HTTP/1.1 404 Not Found") == 0);
     CHECK(response.find("101") == std::string::npos);
+    ::close(fds[1]);
+}
+
+void selectorClosesUnknownChannelWithoutRouting() {
+    // Arrange
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    directory.known = false;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    // Act
+    selector.handle(fds[0]);
+    readAll(fds[1]);  // the 404 response
     char byte;
-    CHECK(::recv(fds[1], &byte, 1, 0) == 0);  // peer closed
+    ssize_t received = ::recv(fds[1], &byte, 1, 0);
+
+    // Assert
+    CHECK(directory.routed.empty());
+    CHECK(received == 0);  // peer closed
     ::close(fds[1]);
 }
 
@@ -714,7 +745,8 @@ int main() {
     RUN(synchronizerHonoursInterval);
     RUN(synchronizerSkipsChannelsThatFailToCreate);
     RUN(selectorRoutesAfterHandshake);
-    RUN(selectorRejectsUnknownChannelWith404);
+    RUN(selectorAnswersUnknownChannelWith404);
+    RUN(selectorClosesUnknownChannelWithoutRouting);
     RUN(selectorClosesUnroutableConnections);
     RUN(selectorTimesOutSilentClients);
     RUN(selectorReadsHandshakeSplitAcrossPackets);
