@@ -15,11 +15,8 @@ using SLArg = std::list<std::string>;
 class ScriptEngine {
 public:
     virtual ~ScriptEngine() = default;
-
     virtual int loadText(const std::string &script) = 0;
-
     virtual void call(const std::string &function) = 0;
-
     virtual void call(const std::string &function, const SLArg &args) = 0;
 };
 
