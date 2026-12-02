@@ -31,3 +31,14 @@ MAKEALL: $(BUILDDIRS)
 .cpp.o:
 	$(CC) $(CFLAGS) $< -o $@
 
+# Unit tests that need no database or network.
+COMMON = common/Logger.cpp
+TEST_SOURCES = tests/unit_core.cpp $(COMMON)
+
+unit: tests/unit_core
+
+tests/unit_core: $(TEST_SOURCES)
+	$(CC) -Wall -g -std=c++11 -pthread $(TEST_SOURCES) -o $@
+
+.PHONY: unit
+

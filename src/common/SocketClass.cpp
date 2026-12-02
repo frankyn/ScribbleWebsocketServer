@@ -1,6 +1,6 @@
 #include "SocketClass.h"
 
-SocketClass::SocketClass() {
+SocketClass::SocketClass() : socketDesc(-1) {
     tempLen = sizeof(tempInfo);
 }
 
@@ -9,8 +9,12 @@ SocketClass::~SocketClass() {
 }
 
 int SocketClass::close() {
-    if (socketDesc) {
-        return ::close(socketDesc);
+    // Close once: a second close() could hit a descriptor the OS has
+    // already handed to another connection.
+    if (socketDesc >= 0) {
+        int ret = ::close(socketDesc);
+        socketDesc = -1;
+        return ret;
     }
     return 0;
 }
@@ -35,7 +39,6 @@ int SocketClass::newSocket(int socket_family, int socket_type, int protocol) {
         Log ("Socket: " + e);
         return -1;
     }
-
 }
 
 void SocketClass::setNonBlocking(int desc) {
@@ -46,7 +49,6 @@ void SocketClass::setNonBlocking(int desc) {
     } catch (LogString e) {
         Log("Socket: " + e);
     }
-
 }
 
 void SocketClass::setTimeout(int desc, int sec, int usec) {
@@ -56,11 +58,11 @@ void SocketClass::setTimeout(int desc, int sec, int usec) {
         timeout.tv_usec = usec;
         if (setsockopt(desc, SOL_SOCKET, SO_RCVTIMEO, (char *) &timeout,
                        sizeof(timeout)) < 0)
-            throw ("setsockopt failed\n");
+            throw LogString("setsockopt failed");
 
         if (setsockopt(desc, SOL_SOCKET, SO_SNDTIMEO, (char *) &timeout,
                        sizeof(timeout)) < 0)
-            throw ("setsockopt failed\n");
+            throw LogString("setsockopt failed");
     } catch (LogString e) {
         Log("Socket: " + e);
     }
@@ -75,4 +77,3 @@ std::string SocketClass::getSocket_str() {
     stream << socketDesc;
     return stream.str();
 }
-

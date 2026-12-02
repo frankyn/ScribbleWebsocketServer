@@ -1,10 +1,10 @@
 include makefile.inc
 
 CC=g++
-CFLAGS=-c -Wall -g 
-LDFLAGS= 
+CFLAGS=-c -Wall -std=c++11 -pthread -g
+LDFLAGS= -pthread
 EFLAGS=$(SQLSCHEMA-EFLAGS)
-SOURCES= MySQL.cpp MySQL.h 
+SOURCES= MySQL.cpp MySQL.h
 UNITSOURCES= unit_mysql.cpp ../common/Logger.h ../common/Logger.cpp
 OBJECTS = $(SOURCES:.cpp=.o)
 UNITOBJECTS = $(UNITSOURCES:.cpp=.o)
