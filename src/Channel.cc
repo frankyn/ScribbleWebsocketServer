@@ -38,8 +38,8 @@ Channel::~Channel() {
     RequestStop();
     Wait();
 
-    for (auto &entry : connections) {
-        entry.second->close();
+    for (auto &[id, connection] : connections) {
+        connection->close();
     }
     connections.clear();
     ::close(eventFD);
@@ -201,11 +201,11 @@ void Channel::doBeat() {
 
 int Channel::broadcast(const std::string &fromID, const std::string &message) {
     StateGuard guard(stateLock);
-    for (auto &entry : connections) {
+    for (auto &[id, connection] : connections) {
         // encode message for every connection because the
         //   connection version could be different.
-        if (entry.first != fromID) {
-            entry.second->sendMessage(message);
+        if (id != fromID) {
+            connection->sendMessage(message);
         }
     }
     return 1;
