@@ -66,6 +66,11 @@ int Channel::usersConnected() {
     return static_cast<int>(connections.size());
 }
 
+bool Channel::isFull() {
+    StateGuard guard(stateLock);
+    return connections.size() >= maxConnections;
+}
+
 std::string Channel::currentScript() {
     StateGuard guard(stateLock);
     return scriptUpdate.empty() ? scriptFile : scriptUpdate;
@@ -244,8 +249,10 @@ void Channel::disconnect(const std::string &connectionID) {
 }
 
 void Channel::rejectConnection(std::unique_ptr<Connection> conn) {
-    //Disconnect user and send a User limit reached message
-    conn->sendMessage("User limit reached!");
+    // The selector refuses full channels with 503 before upgrading; this
+    // covers a channel that filled up after that check. Close with 1013
+    // (Try Again Later) so the client knows why.
+    conn->sendMessage(std::string("\x03\xf5", 2) + "channel is full", WSOpcode::Close);
     conn->close();
 }
 
@@ -257,19 +264,28 @@ void Channel::addConnection(std::unique_ptr<Connection> conn) {
         rejectConnection(std::move(conn));
         return;
     }
-    // epoll keeps a non-owning pointer; the map below owns the connection.
+    // The map owns the connection; epoll keeps a non-owning pointer, so the
+    // connection must be in the map before epoll can report it.
+    const std::string id = conn->getID();
+    Connection *watched = conn.get();
+    // try_emplace leaves `conn` untouched when the ID is already taken.
+    auto [entry, added] = connections.try_emplace(id, std::move(conn));
+    if (!added) {
+        Log(getName() + ": connection ID " + id + " already in use, disconnecting");
+        conn->close();
+        return;
+    }
     epoll_event ev{};
     // EPOLLOUT (edge-triggered) reports when a full socket has room again,
     // so queued data can be sent.
     ev.events = EPOLLIN | EPOLLOUT | EPOLLET;
-    ev.data.ptr = conn.get();
-    if (epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev) == -1) {
+    ev.data.ptr = watched;
+    if (epoll_ctl(eventFD, EPOLL_CTL_ADD, watched->getSocket(), &ev) == -1) {
         Log(getName() + ": unable to watch connection: " + errnoMessage());
-        conn->close();
+        watched->close();
+        connections.erase(entry);
         return;
     }
-    const std::string id = conn->getID();
-    connections.emplace(id, std::move(conn));
     SLArg args;
     args.push_back(id);
     logicModule->call("onConnect", args);

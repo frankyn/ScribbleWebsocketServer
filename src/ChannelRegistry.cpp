@@ -27,6 +27,11 @@ bool ChannelRegistry::exists(const std::string &channel) {
     return find(channel) != nullptr;
 }
 
+bool ChannelRegistry::hasRoom(const std::string &channel) {
+    ManagedChannel *target = find(channel);
+    return target != nullptr && !target->isFull();
+}
+
 bool ChannelRegistry::route(const std::string &channel, std::unique_ptr<Connection> &connection) {
     ManagedChannel *target = find(channel);
     if (!target) {

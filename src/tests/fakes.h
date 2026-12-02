@@ -44,6 +44,8 @@ public:
 
     int usersConnected() override { return static_cast<int>(connections.size()); }
 
+    bool isFull() override { return full; }
+
     void start() override { started = true; }
 
     void stop() override { stopped = true; }
@@ -51,7 +53,7 @@ public:
     ChannelRecord record;
     std::string pendingScript;
     std::vector<std::unique_ptr<Connection>> connections;
-    bool started{false}, stopped{false};
+    bool started{false}, stopped{false}, full{false};
     int beats{0};
 };
 
@@ -85,12 +87,17 @@ public:
     FakeDirectory()  = default;
 
     bool exists(const std::string &) override { return known; }
+    bool hasRoom(const std::string &) override { return room; }
     bool route(const std::string &channel, std::unique_ptr<Connection> &connection) override;
 
     // Returned by exists(), which the selector asks before it upgrades a
     // connection. True by default, so every channel is known; a test sets it
     // to false to make the selector refuse the channel with a 404.
     bool known{true};
+
+    // Returned by hasRoom(). True by default; a test sets it to false to
+    // make the selector refuse a full channel with a 503.
+    bool room{true};
 
     // Decides whether route() takes the connection. True by default; a test
     // sets it to false to act out a channel that was removed between the

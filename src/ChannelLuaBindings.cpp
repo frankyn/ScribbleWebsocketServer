@@ -9,7 +9,8 @@ namespace {
         return static_cast<ChannelActions *>(lua_touserdata(state, lua_upvalueindex(1)));
     }
 
-    // lua_tostring returns NULL for non-string arguments.
+    // Argument `index` (1 = first) as a string. Positive indexes, so extra
+    // arguments are ignored. lua_tostring returns NULL for non-strings.
     std::string stringArg(lua_State *state, int index) {
         const char *value = lua_tostring(state, index);
         return value ? value : "";
@@ -24,7 +25,7 @@ void ChannelLuaBindings::install(ScriptLoader &script, ChannelActions *actions) 
 }
 
 int ChannelLuaBindings::luaLog(lua_State *state) {
-    Log("Lua: " + stringArg(state, -1));
+    Log("Lua: " + stringArg(state, 1));
     return 0;
 }
 
@@ -39,7 +40,7 @@ int ChannelLuaBindings::luaSendTo(lua_State *state) {
 }
 
 int ChannelLuaBindings::luaDisconnectUser(lua_State *state) {
-    actionsFrom(state)->disconnect(stringArg(state, -1));
+    actionsFrom(state)->disconnect(stringArg(state, 1));
     return 0;
 }
 

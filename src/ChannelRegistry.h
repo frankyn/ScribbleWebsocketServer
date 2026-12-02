@@ -36,6 +36,7 @@ public:
 
     // ChannelDirectory
     bool exists(const std::string &channel) override;
+    bool hasRoom(const std::string &channel) override;
     bool route(const std::string &channel, std::unique_ptr<Connection> &connection) override;
 
     void beatAll();

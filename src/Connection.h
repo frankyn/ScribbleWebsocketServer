@@ -22,6 +22,10 @@ struct IncomingMessage {
 class Connection {
 public:
     Connection(int desc, std::unique_ptr<WSProtocol> protocol);
+
+    // With a chosen ID instead of a random one (for tests).
+    Connection(int desc, std::unique_ptr<WSProtocol> protocol, std::string id);
+
     ~Connection();
     Connection(const Connection &) = delete;
     Connection &operator=(const Connection &) = delete;
