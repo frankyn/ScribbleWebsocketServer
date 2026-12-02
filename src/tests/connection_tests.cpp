@@ -15,7 +15,7 @@ void connectionHoldsBackPartialFrame() {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], std::make_unique<RFC_6455>());
     IncomingMessage message;
-    connection.appendIncoming("\x81\x05Hel");  // frame cut short
+    connection.appendIncoming(clientFrame("Hello").substr(0, 9));  // frame cut short
 
     bool delivered = connection.nextMessage(message);
 
@@ -29,8 +29,9 @@ void connectionDeliversFrameOnceComplete() {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], std::make_unique<RFC_6455>());
     IncomingMessage message;
-    connection.appendIncoming("\x81\x05Hel");
-    connection.appendIncoming("lo");
+    std::string frame = clientFrame("Hello");
+    connection.appendIncoming(frame.substr(0, 9));
+    connection.appendIncoming(frame.substr(9));
 
     bool delivered = connection.nextMessage(message);
 
@@ -45,7 +46,7 @@ void connectionDeliversEachMessageOnce() {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], std::make_unique<RFC_6455>());
     IncomingMessage message;
-    connection.appendIncoming("\x81\x05Hello");
+    connection.appendIncoming(clientFrame("Hello"));
     connection.nextMessage(message);
 
     bool deliveredAgain = connection.nextMessage(message);
@@ -61,7 +62,9 @@ void connectionJoinsFragmentsIntoOneMessage() {
     Connection connection(fds[0], std::make_unique<RFC_6455>());
     IncomingMessage message;
     // Fragments ending in a final frame decode as one message.
-    connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 11));
+    connection.appendIncoming(clientFrame("He", WSOpcode::Text, false) +
+                              clientFrame("l", WSOpcode::Continuation, false) +
+                              clientFrame("lo", WSOpcode::Continuation));
 
     bool delivered = connection.nextMessage(message);
 
@@ -75,7 +78,7 @@ void connectionDeliversTwoMessagesFromOneRead() {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], std::make_unique<RFC_6455>());
     IncomingMessage first, second;
-    connection.appendIncoming(std::string("\x81\x02hi\x81\x03you", 9));
+    connection.appendIncoming(clientFrame("hi") + clientFrame("you"));
 
     bool deliveredFirst = connection.nextMessage(first);
     bool deliveredSecond = connection.nextMessage(second);
@@ -91,7 +94,7 @@ void connectionDeliversPingAsControlMessage() {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     Connection connection(fds[0], std::make_unique<RFC_6455>());
     IncomingMessage message;
-    connection.appendIncoming(std::string("\x89\x02hi", 4));
+    connection.appendIncoming(clientFrame("hi", WSOpcode::Ping));
 
     bool delivered = connection.nextMessage(message);
 
@@ -139,6 +142,106 @@ void sendToClosedPeerReturnsError() {
     CHECK(sent == -1);
 }
 
+void connectionReturnsPingBetweenFragments() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
+    IncomingMessage first, second;
+    // RFC 6455 section 5.4: control frames may arrive between fragments.
+    connection.appendIncoming(clientFrame("Hel", WSOpcode::Text, false) +
+                              clientFrame("ping", WSOpcode::Ping) +
+                              clientFrame("lo", WSOpcode::Continuation));
+
+    bool deliveredFirst = connection.nextMessage(first);
+    bool deliveredSecond = connection.nextMessage(second);
+
+    CHECK(deliveredFirst && first.opcode == WSOpcode::Ping && first.payload == "ping");
+    CHECK(deliveredSecond && second.opcode == WSOpcode::Text && second.payload == "Hello");
+    CHECK(!connection.protocolError());
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionRejectsUnmaskedFrames() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
+    IncomingMessage message;
+    connection.appendIncoming(RFC_6455().encode("Hello"));  // server-style: unmasked
+
+    bool delivered = connection.nextMessage(message);
+
+    CHECK(!delivered);
+    CHECK(connection.protocolError());
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionRejectsContinuationWithoutMessage() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
+    IncomingMessage message;
+    connection.appendIncoming(clientFrame("lo", WSOpcode::Continuation));
+
+    bool delivered = connection.nextMessage(message);
+
+    CHECK(!delivered && connection.protocolError());
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionRejectsNewMessageBeforeLastFinishes() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
+    IncomingMessage message;
+    connection.appendIncoming(clientFrame("He", WSOpcode::Text, false) + clientFrame("new"));
+
+    bool delivered = connection.nextMessage(message);
+
+    CHECK(!delivered && connection.protocolError());
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionCountsUnfinishedFragmentsAsBuffered() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
+    IncomingMessage message;
+    connection.appendIncoming(clientFrame(std::string(1000, 'x'), WSOpcode::Text, false));
+
+    connection.nextMessage(message);
+
+    CHECK(connection.bufferedBytes() >= 1000);
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionReadsManySmallFragmentsInLinearTime() {
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], std::make_unique<RFC_6455>());
+    IncomingMessage message;
+    // 200,000 one-byte fragments (1.4 MB). Rescanning the buffer for every
+    // frame took minutes; reading each frame once takes milliseconds.
+    std::string data = clientFrame("x", WSOpcode::Text, false);
+    for (int i = 0; i < 200000; ++i) {
+        data += clientFrame("x", WSOpcode::Continuation, false);
+    }
+    data += clientFrame("x", WSOpcode::Continuation);
+    auto started = std::chrono::steady_clock::now();
+
+    connection.appendIncoming(data);
+    bool delivered = connection.nextMessage(message);
+
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+    CHECK(delivered && message.payload.size() == 200002);
+    connection.close();
+    ::close(fds[1]);
+}
+
 }  // namespace
 
 void runConnectionTests() {
@@ -148,6 +251,12 @@ void runConnectionTests() {
     RUN(connectionJoinsFragmentsIntoOneMessage);
     RUN(connectionDeliversTwoMessagesFromOneRead);
     RUN(connectionDeliversPingAsControlMessage);
+    RUN(connectionReturnsPingBetweenFragments);
+    RUN(connectionRejectsUnmaskedFrames);
+    RUN(connectionRejectsContinuationWithoutMessage);
+    RUN(connectionRejectsNewMessageBeforeLastFinishes);
+    RUN(connectionCountsUnfinishedFragmentsAsBuffered);
+    RUN(connectionReadsManySmallFragmentsInLinearTime);
     RUN(connectionSendMessageEncodes);
     RUN(connectionCloseIsIdempotent);
     RUN(sendToClosedPeerReturnsError);

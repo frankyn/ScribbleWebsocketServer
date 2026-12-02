@@ -15,6 +15,7 @@
 
 #include "../ChannelSynchronizer.h"
 #include "../Connection.h"  // fakes.h holds unique_ptr<Connection>
+#include "../protocols/rfc_6455/RFC_6455.h"
 #include "fakes.h"
 
 // Like assert(), but always evaluated: test expressions have side effects
@@ -74,6 +75,15 @@ inline void waitUntil(const std::function<bool()> &done) {
     while (!done() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
+}
+
+// A frame as a client sends it: masked, as RFC 6455 section 5.3 requires.
+inline std::string clientFrame(const std::string &payload, WSOpcode opcode = WSOpcode::Text,
+                               bool fin = true) {
+    RFC_6455::FrameOptions options;
+    options.fin = fin;
+    options.mask = true;
+    return RFC_6455().encode(payload, opcode, options);
 }
 
 // A fixed point on the synchronizer's clock, `seconds` after its epoch.
