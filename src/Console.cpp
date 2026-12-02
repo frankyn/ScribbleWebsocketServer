@@ -3,7 +3,7 @@
 
 namespace scribble {
 
-Console::Console(std::istream &in, std::ostream &out) : in(in), out(out) {
+Console::Console(std::istream &input, std::ostream &output) : in(input), out(output) {
 }
 
 void Console::addCommand(const std::string &name, const std::string &description,

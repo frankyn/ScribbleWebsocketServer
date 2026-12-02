@@ -43,8 +43,8 @@ int ChannelLuaBindings::luaDisconnectUser(lua_State *state) {
     return 0;
 }
 
-LuaChannelFactory::LuaChannelFactory(const std::vector<std::string> &libraries)
-        : libraries(libraries) {
+LuaChannelFactory::LuaChannelFactory(const std::vector<std::string> &libraryPaths)
+        : libraries(libraryPaths) {
 }
 
 std::unique_ptr<ManagedChannel> LuaChannelFactory::create(const ChannelRecord &record) {

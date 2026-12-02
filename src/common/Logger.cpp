@@ -4,7 +4,7 @@
 
 namespace scribble {
 
-FileLogSink::FileLogSink(std::string path) : path(std::move(path)) {
+FileLogSink::FileLogSink(std::string filePath) : path(std::move(filePath)) {
 }
 
 void FileLogSink::write(const LogString &line) {

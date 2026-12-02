@@ -36,8 +36,8 @@ public:
 */
 class Server : public ThreadClass, public ServerStatus {
 public:
-    Server(ServerConfig config, ChannelRegistry &registry,
-           ChannelSynchronizer &synchronizer, WSProtocolFactory &protocols);
+    Server(ServerConfig serverConfig, ChannelRegistry &channelRegistry,
+           ChannelSynchronizer &channelSynchronizer, WSProtocolFactory &protocolFactory);
 
     ~Server() override;
 

@@ -37,7 +37,7 @@ protected:
     socklen_t tempLen;
     sockaddr tempInfo;
     sockaddr_in info;
-private:;
+private:
 
     int newSocket(int, int, int);
 };

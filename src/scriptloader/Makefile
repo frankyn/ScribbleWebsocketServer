@@ -1,6 +1,7 @@
 include makefile.inc
 CC=g++
-CFLAGS=-c -Wall -std=c++20 -pthread
+WARNINGS=-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Wconversion -Wsign-conversion
+CFLAGS=-c $(WARNINGS) -std=c++20 -pthread
 EFLAGS= $(SCRIPTLOADER-EFLAGS)
 LDFLAGS= -pthread
 UNITSOURCES= unit_scriptloader.cc ../common/Logger.h ../common/Logger.cpp

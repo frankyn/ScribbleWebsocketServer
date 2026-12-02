@@ -17,12 +17,12 @@ namespace {
 }
 
 Channel::Channel(const ChannelRecord &record, std::unique_ptr<ScriptEngine> script,
-                 unsigned maxConnections)
+                 unsigned connectionLimit)
         : channelID(record.id),
           name(record.name),
           channelDBKey(record.channel),
           scriptFile(record.script),
-          maxConnections(maxConnections),
+          maxConnections(connectionLimit),
           eventsList(10),
           logicModule(std::move(script)) {
     // Created here rather than on the channel thread so connections can be
@@ -94,7 +94,7 @@ void Channel::Execute() {
         // Removals requested from onBeat/onConnect are also applied here
         // when no file descriptor became ready.
         StateGuard guard(stateLock);
-        for (int ce = 0; ce < eventsOccuring; ++ce) {
+        for (size_t ce = 0; ce < static_cast<size_t>(eventsOccuring); ++ce) {
             readFrom(static_cast<Connection *>(eventsList[ce].data.ptr));
         }
         processPendingRemovals();
@@ -116,7 +116,7 @@ void Channel::readFrom(Connection *conn) {
         int buffer_len = conn->recvNonBlocking(buffer, sizeof(buffer));
         if (buffer_len > 0) {
             // Add incoming data for Connection to its own personal buffer.
-            conn->appendIncoming(std::string(buffer, buffer_len));
+            conn->appendIncoming(std::string(buffer, static_cast<size_t>(buffer_len)));
             if (conn->bufferedBytes() > maxBufferedBytes) {
                 // Deliver complete messages first: only a message still
                 // arriving counts towards the limit.

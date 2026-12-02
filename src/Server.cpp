@@ -8,10 +8,10 @@ namespace scribble {
 // even when no client connects.
 static const int ACCEPT_TIMEOUT_SECONDS = 25;
 
-Server::Server(ServerConfig config, ChannelRegistry &registry,
-               ChannelSynchronizer &synchronizer, WSProtocolFactory &protocols)
-        : config(std::move(config)), registry(registry), synchronizer(synchronizer),
-          protocols(protocols) {
+Server::Server(ServerConfig serverConfig, ChannelRegistry &channelRegistry,
+               ChannelSynchronizer &channelSynchronizer, WSProtocolFactory &protocolFactory)
+        : config(std::move(serverConfig)), registry(channelRegistry),
+          synchronizer(channelSynchronizer), protocols(protocolFactory) {
 }
 
 Server::~Server() {

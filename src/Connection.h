@@ -28,15 +28,15 @@ public:
     int getSocket();
     std::string getSocket_str();
     std::string getID();
-    int recv(void *buffer, size_t len);
+    int recv(void *data, size_t len);
 
     // Like recv() but returns -1 with errno EAGAIN instead of blocking.
-    int recvNonBlocking(void *buffer, size_t len);
+    int recvNonBlocking(void *data, size_t len);
 
     // Blocking recv() gives up after `timeout` (0 = never).
     bool setReceiveTimeout(std::chrono::milliseconds timeout);
 
-    int send(const void *buffer, size_t len);
+    int send(const void *data, size_t len);
 
     // Encode a message with this connection's protocol and send it.
     int sendMessage(const std::string &message, WSOpcode opcode = WSOpcode::Text);
