@@ -139,6 +139,9 @@ public:
     // Payloads of the onMessage calls, in order.
     std::vector<std::string> messages();
 
+    // Connection IDs passed to onConnect, in order.
+    std::vector<std::string> connected();
+
 private:
     std::mutex lock;
     std::vector<std::string> calls;

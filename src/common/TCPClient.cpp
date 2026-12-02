@@ -71,4 +71,8 @@ int TCPClient::send(const void *buffer, size_t len) {
     return static_cast<int>(sent);  // callers send single frames, far below INT_MAX
 }
 
+long TCPClient::sendNonBlocking(const void *buffer, size_t len) {
+    return static_cast<long>(::send(socketDesc, buffer, len, MSG_NOSIGNAL | MSG_DONTWAIT));
+}
+
 }  // namespace scribble
