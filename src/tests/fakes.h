@@ -7,6 +7,7 @@
 #define FAKES_HEADER
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -31,14 +32,13 @@ public:
     explicit FakeChannel(ChannelRecord record)
             : record(std::move(record)) {}
 
-    ~FakeChannel() override;
     std::string getName() override { return record.name; }
 
     std::string currentScript() override { return pendingScript.empty() ? record.script : pendingScript; }
 
     void updateScript(const std::string &script) override { pendingScript = script; }
 
-    void addConnection(Connection *connection) override { connections.push_back(connection); }
+    void addConnection(std::unique_ptr<Connection> connection) override { connections.push_back(std::move(connection)); }
 
     void doBeat() override { ++beats; }
 
@@ -50,14 +50,14 @@ public:
 
     ChannelRecord record;
     std::string pendingScript;
-    std::vector<Connection *> connections;
+    std::vector<std::unique_ptr<Connection>> connections;
     bool started{false}, stopped{false};
     int beats{0};
 };
 
 class FakeChannelFactory : public ChannelFactory {
 public:
-    ManagedChannel *create(const ChannelRecord &record) override;
+    std::unique_ptr<ManagedChannel> create(const ChannelRecord &record) override;
 
     std::vector<FakeChannel *> created;  // owned by the registry
 };
@@ -65,7 +65,7 @@ public:
 // Fails every create(), like a channel whose resources can't be set up.
 class ThrowingChannelFactory : public ChannelFactory {
 public:
-    ManagedChannel *create(const ChannelRecord &) override;
+    std::unique_ptr<ManagedChannel> create(const ChannelRecord &) override;
 };
 
 class FakeChannelSource : public ChannelSource {
@@ -84,9 +84,8 @@ class FakeDirectory : public ChannelDirectory {
 public:
     FakeDirectory()  = default;
 
-    ~FakeDirectory() override;
     bool exists(const std::string &) override { return known; }
-    bool route(const std::string &channel, Connection *connection) override;
+    bool route(const std::string &channel, std::unique_ptr<Connection> &connection) override;
 
     // Returned by exists(), which the selector asks before it upgrades a
     // connection. True by default, so every channel is known; a test sets it
@@ -99,7 +98,7 @@ public:
     bool accept{true};
 
     // Each (channel, connection) pair that route() accepted, in order.
-    std::vector<std::pair<std::string, Connection *> > routed;
+    std::vector<std::pair<std::string, std::unique_ptr<Connection>>> routed;
 };
 
 // Counts Setup() calls and Execute() loop iterations.

@@ -23,9 +23,9 @@ bool Server::start() {
         return false;
     }
     for (int i = 0; i < config.channelSelectors; ++i) {
-        ChannelSelector *selector = new ChannelSelector(queue, protocols, registry);
+        auto selector = std::make_unique<ChannelSelector>(queue, protocols, registry);
         selector->Start();
-        selectors.push_back(selector);
+        selectors.push_back(std::move(selector));
     }
     if (!listenerSocket.bind(config.port) || !listenerSocket.listen(config.connectionQueue)) {
         return false;
@@ -44,10 +44,7 @@ void Server::stop() {
     }
     Wait();
 
-    for (auto & selector : selectors) {
-        delete selector;  // stops and joins
-    }
-    selectors.clear();
+    selectors.clear();  // each destructor stops and joins its thread
     registry.stopAll();
 }
 

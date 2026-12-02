@@ -38,7 +38,7 @@ bool ChannelSynchronizer::sync() {
             }
             continue;
         }
-        ManagedChannel *channel = nullptr;
+        std::unique_ptr<ManagedChannel> channel;
         try {
             channel = factory.create(record);
         } catch (const std::exception &e) {
@@ -46,7 +46,7 @@ bool ChannelSynchronizer::sync() {
             continue;
         }
         channel->start();
-        registry.add(record.channel, channel);
+        registry.add(record.channel, std::move(channel));
     }
     return true;
 }

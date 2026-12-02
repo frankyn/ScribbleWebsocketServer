@@ -8,19 +8,13 @@
 
 namespace scribble {
 
-FakeChannel::~FakeChannel() {
-    for (auto & connection : connections) {
-        delete connection;
-    }
-}
-
-ManagedChannel *FakeChannelFactory::create(const ChannelRecord &record) {
-    FakeChannel *channel = new FakeChannel(record);
-    created.push_back(channel);
+std::unique_ptr<ManagedChannel> FakeChannelFactory::create(const ChannelRecord &record) {
+    auto channel = std::make_unique<FakeChannel>(record);
+    created.push_back(channel.get());
     return channel;
 }
 
-ManagedChannel *ThrowingChannelFactory::create(const ChannelRecord &) {
+std::unique_ptr<ManagedChannel> ThrowingChannelFactory::create(const ChannelRecord &) {
     throw std::runtime_error("no epoll for you");
 }
 
@@ -38,17 +32,11 @@ void FakeChannelSource::put(int id, const std::string &name, const std::string &
     records.push_back(record);
 }
 
-FakeDirectory::~FakeDirectory() {
-    for (auto & i : routed) {
-        delete i.second;
-    }
-}
-
-bool FakeDirectory::route(const std::string &channel, Connection *connection) {
+bool FakeDirectory::route(const std::string &channel, std::unique_ptr<Connection> &connection) {
     if (!accept) {
         return false;
     }
-    routed.emplace_back(channel, connection);
+    routed.emplace_back(channel, std::move(connection));
     return true;
 }
 

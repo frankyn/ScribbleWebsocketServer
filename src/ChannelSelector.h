@@ -1,4 +1,5 @@
 #include <chrono>
+#include <memory>
 #include "./common/ThreadClass.h"
 #include "./protocols/WSProtocol.h"
 #include "ChannelInterfaces.h"
@@ -39,7 +40,7 @@ private:
     // Reads the opening handshake and hands the connection to its channel.
     // Returns false, leaving the connection with the caller, if the
     // handshake fails or no channel takes it.
-    bool routeAfterHandshake(Connection *connection);
+    bool routeAfterHandshake(std::unique_ptr<Connection> &connection);
 
     ConnectionQueue &queue;
     WSProtocolFactory &protocols;

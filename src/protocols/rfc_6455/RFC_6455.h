@@ -37,7 +37,7 @@ public:
 
 class RFC_6455_Factory : public WSProtocolFactory {
 public:
-    WSProtocol *create() override { return new RFC_6455(); }
+    std::unique_ptr<WSProtocol> create() override { return std::make_unique<RFC_6455>(); }
 };
 
 }  // namespace scribble
