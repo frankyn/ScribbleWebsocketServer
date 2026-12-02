@@ -13,15 +13,15 @@ MySQL::~MySQL() {
     disconnect();
 }
 
-bool MySQL::connect(std::string host, std::string username,
-                    std::string password, std::string database) {
+bool MySQL::connect(const std::string &host, const std::string &username,
+                    const std::string &password, const std::string &database) {
     if (mysql_real_connect(&connectionID,
                            host.c_str(),
                            username.c_str(),
                            password.c_str(),
                            database.c_str(),
                            3306,
-                           NULL,
+                           nullptr,
                            0)) {
         isOpenDB = true;
         return true;
@@ -39,15 +39,15 @@ void MySQL::disconnect() {
 }
 
 /*Alias for update*/
-int MySQL::exec(std::string q) {
+int MySQL::exec(const std::string &q) {
     return update(q);
 }
 
-int MySQL::update(std::string q) {
+int MySQL::update(const std::string &q) {
     return query(q);
 }
 
-int MySQL::query(std::string q) {
+int MySQL::query(const std::string &q) {
     affectedRows = 0;
 
     log("QUERY:" + q);
@@ -65,7 +65,7 @@ int MySQL::query(std::string q) {
             while ((row = mysql_fetch_row(result))) {
                 std::vector <std::string> val;
                 for (i = 0; i < num_fields; i++) {
-                    val.push_back(row[i] ? row[i] : "");  // NULL column
+                    val.emplace_back(row[i] ? row[i] : "");  // NULL column
                 }
                 tableResults.push_back(val);
             }
@@ -75,7 +75,7 @@ int MySQL::query(std::string q) {
             if (mysql_field_count(&connectionID) == 0) {
                 // query does not return data
                 // (it was not a SELECT)
-                affectedRows = mysql_affected_rows(&connectionID);
+                affectedRows = static_cast<int>(mysql_affected_rows(&connectionID));
             }
             mysql_free_result(result);
         }
@@ -102,6 +102,6 @@ int MySQL::hasNext() {
     return tableResults.size() > 0 ? 1 : 0;
 }
 
-void MySQL::log(std::string msg) {
+void MySQL::log(const std::string &msg) {
     Log("MySQL: " + msg);
 }

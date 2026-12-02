@@ -4,7 +4,7 @@
 #include <list>
 #include <string>
 
-typedef std::list<std::string> SLArg;
+using SLArg = std::list<std::string>;
 
 /*
     ScriptEngine:
@@ -14,13 +14,13 @@ typedef std::list<std::string> SLArg;
 */
 class ScriptEngine {
 public:
-    virtual ~ScriptEngine() {}
+    virtual ~ScriptEngine() = default;
 
-    virtual int loadText(std::string script) = 0;
+    virtual int loadText(const std::string &script) = 0;
 
-    virtual void call(std::string function) = 0;
+    virtual void call(const std::string &function) = 0;
 
-    virtual void call(std::string function, SLArg args) = 0;
+    virtual void call(const std::string &function, const SLArg &args) = 0;
 };
 
 #endif

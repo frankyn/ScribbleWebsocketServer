@@ -36,11 +36,11 @@
 // channel thread and read from the test thread, so it locks.
 class RecordingScript : public ScriptEngine {
 public:
-    int loadText(std::string) { return 0; }
+    int loadText(const std::string &) override { return 0; }
 
-    void call(std::string function) { call(function, SLArg()); }
+    void call(const std::string &function) override { call(function, SLArg()); }
 
-    void call(std::string function, SLArg args) {
+    void call(const std::string &function, const SLArg &args) override {
         std::lock_guard<std::mutex> guard(lock);
         std::string line = function;
         for (const std::string &arg : args) {

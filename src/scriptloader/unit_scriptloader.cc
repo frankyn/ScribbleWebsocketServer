@@ -13,9 +13,9 @@ int test(lua_State *state) {
 int main() {
     ScriptLoader scriptLoader;
     SLArg args;
-    args.push_back("HELLO");
-    args.push_back("Hello");
-    scriptLoader.addProc(test, NULL, "test");
+    args.emplace_back("HELLO");
+    args.emplace_back("Hello");
+    scriptLoader.addProc(test, nullptr, "test");
     scriptLoader.loadLib("testlib.lua");
     scriptLoader.load("test.lua");
     scriptLoader.call("init");

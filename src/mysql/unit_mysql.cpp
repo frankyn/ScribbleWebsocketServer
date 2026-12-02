@@ -5,18 +5,18 @@
 
 #include "MySQL.h"
 
-int main(int argc, char **argv) {
-    /* Get ENV variables */
-    const char *test_host = std::getenv("TEST_HOST");
-    assert(test_host != NULL);
+int main() {
+    /* Get ENV variables (single-threaded, before any other work) */
+    const char *test_host = std::getenv("TEST_HOST");  // NOLINT(concurrency-mt-unsafe)
+    assert(test_host != nullptr);
 
-    const char *test_user = std::getenv("TEST_USER");
-    assert(test_user != NULL);
+    const char *test_user = std::getenv("TEST_USER");  // NOLINT(concurrency-mt-unsafe)
+    assert(test_user != nullptr);
 
-    const char *test_database = std::getenv("TEST_DATABASE");
-    assert(test_database != NULL);
+    const char *test_database = std::getenv("TEST_DATABASE");  // NOLINT(concurrency-mt-unsafe)
+    assert(test_database != nullptr);
 
-    const char *test_pass = std::getenv("TEST_PASS");
+    const char *test_pass = std::getenv("TEST_PASS");  // NOLINT(concurrency-mt-unsafe)
 
 
     /* Create MySQL object */

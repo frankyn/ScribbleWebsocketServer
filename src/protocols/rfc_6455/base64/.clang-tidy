@@ -1,0 +1,2 @@
+# Vendored third-party code: not checked.
+Checks: "-*,misc-definitions-in-headers"

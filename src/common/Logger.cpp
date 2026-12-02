@@ -1,7 +1,8 @@
 #include "Logger.h"
 #include <fstream>
+#include <utility>
 
-FileLogSink::FileLogSink(const std::string &path) : path(path) {
+FileLogSink::FileLogSink(std::string path) : path(std::move(path)) {
 }
 
 void FileLogSink::write(const LogString &line) {

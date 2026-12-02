@@ -12,22 +12,22 @@ class MySQL : public Database {
 public:
     MySQL();
 
-    ~MySQL();
+    ~MySQL() override;
 
-    void log(std::string);
+    void log(const std::string &);
 
-    bool connect(std::string, std::string, std::string, std::string);
+    bool connect(const std::string &, const std::string &, const std::string &, const std::string &);
 
     void disconnect();
 
-    int query(std::string);
+    int query(const std::string &) override;
 
-    int exec(std::string); //alias for query
-    int update(std::string);
+    int exec(const std::string &) override; //alias for query
+    int update(const std::string &);
 
-    int hasNext();
+    int hasNext() override;
 
-    std::vector <std::string> next();
+    std::vector <std::string> next() override;
 
 private:
     int hasNextRow;

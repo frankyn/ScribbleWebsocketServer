@@ -1,44 +1,42 @@
 #include "RFC_6455.h"
 
 
-RFC_6455::RFC_6455() {
+RFC_6455::RFC_6455() = default;
 
+RFC_6455::~RFC_6455() = default;
+
+namespace {
+    // Text between `start` and the next `end` (or the end of input), or ""
+    // if `start` does not occur.
+    std::string between(const std::string &input, const std::string &start,
+                        const std::string &end) {
+        std::string::size_type from = input.find(start);
+        if (from == std::string::npos) {
+            return {};
+        }
+        from += start.length();
+        std::string::size_type to = input.find(end, from);
+        return to == std::string::npos ? input.substr(from) : input.substr(from, to - from);
+    }
 }
 
-RFC_6455::~RFC_6455() {
-
-}
-
-int RFC_6455::handshake(const std::string input, WSAttributes *response) {
+int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
     /*Grab Version*/
-    if (input.compare("") == 0) return -1;
-    std::string versionLookupStart = "Sec-WebSocket-Version: ";
-    std::string versionLookupEnd = "\r\n";
-    int verStart = input.find(versionLookupStart);
-    int verEnd = input.find(versionLookupEnd, verStart);
-    response->version = input.substr(verStart + versionLookupStart.length(),
-                                     verEnd - (verStart + versionLookupStart.length()));
-    if (response->version.compare("13") != 0) return -1;
+    if (input.empty()) return -1;
+    response->version = between(input, "Sec-WebSocket-Version: ", "\r\n");
+    if (response->version != "13") return -1;
     /*Grab Channel Name*/
-    std::string channelLookupStart = "GET /";
-    std::string channelLookupEnd = " HTTP/1.1";
-    int channelStart = input.find(channelLookupStart);
-    int channelEnd = input.find(channelLookupEnd, channelStart);
-    response->channel = input.substr(channelStart + channelLookupStart.length(),
-                                     channelEnd - (channelStart + channelLookupStart.length()));
+    response->channel = between(input, "GET /", " HTTP/1.1");
 
     /*Create Server Response*/
-    std::string GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+    const std::string GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     std::string handshake = "HTTP/1.1 101 Switching Protocols\r\n";
     handshake += "Upgrade: websocket\r\n";
     handshake += "Connection: Upgrade\r\n";
     handshake += "Sec-WebSocket-Accept: ";
-    std::string keyLookupStart = "Sec-WebSocket-Key: ";
-    std::string keyLookupEnd = "\r\n";
-    int keyStart = input.find(keyLookupStart);
-    int keyEnd = input.find(keyLookupEnd, keyStart);
-    std::string inputKey =
-            input.substr(keyStart + keyLookupStart.length(), keyEnd - (keyStart + keyLookupStart.length())) + GUID;
+    std::string clientKey = between(input, "Sec-WebSocket-Key: ", "\r\n");
+    if (clientKey.empty()) return -1;
+    std::string inputKey = clientKey + GUID;
 
     unsigned digest[5];
     unsigned char longDigest[20];
@@ -67,7 +65,7 @@ int RFC_6455::handshake(const std::string input, WSAttributes *response) {
 /*
         Check if the packet has the MASK bit turned on.
 */
-int RFC_6455::hasMask(const std::string input) {
+int RFC_6455::hasMask(const std::string &input) {
     if (input.empty()) return 0;
     const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
 
@@ -78,7 +76,7 @@ int RFC_6455::hasMask(const std::string input) {
         Check if the packet is fragmented state
 */
 
-int RFC_6455::packetFragmented(const std::string input) {
+int RFC_6455::packetFragmented(const std::string &input) {
     if (input.empty()) return 0;
     const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
 
@@ -89,9 +87,9 @@ int RFC_6455::packetFragmented(const std::string input) {
         Check if the packet is complete.
 */
 
-int RFC_6455::packetComplete(const std::string input) {
+int RFC_6455::packetComplete(const std::string &input) {
     if (input.empty()) return 0;
-    std::string tmp = input;
+    const std::string& tmp = input;
     int completed = 0;
     //Using a loop instead of using recursion.
     unsigned long len = packetRealLength(tmp);
@@ -106,7 +104,7 @@ int RFC_6455::packetComplete(const std::string input) {
         Get full size of packet even if it's fragged.
 */
 
-unsigned long RFC_6455::packetRealLength(const std::string input) {
+unsigned long RFC_6455::packetRealLength(const std::string &input) {
     unsigned long sizeOfPacket = 0;
     //Using a loop instead of using recursion.
     while (sizeOfPacket < input.size()) {
@@ -133,7 +131,7 @@ unsigned long RFC_6455::packetRealLength(const std::string input) {
         Check packet length:
                 There are 3 different cases for large packet sizes.
 */
-void RFC_6455::packetLength(const std::string input, WSPacketLength *pcktLen) {
+void RFC_6455::packetLength(const std::string &input, WSPacketLength *pcktLen) {
     pcktLen->length = 0;
     pcktLen->payloadOffset = 0;
     pcktLen->packetLen = 0;
@@ -197,7 +195,7 @@ void RFC_6455::packetLength(const std::string input, WSPacketLength *pcktLen) {
     pcktLen->packetLen = payloadOffset + maskBytes + length;
 }
 
-std::string RFC_6455::decode(const std::string input) {
+std::string RFC_6455::decode(const std::string &input) {
     std::string decodedInput = "";
 
     /*
@@ -239,14 +237,14 @@ std::string RFC_6455::decode(const std::string input) {
                 //printf ( "--0x%X--" , inputBytes[byteCounter+offset] );
                 //std::cout << " " << input.at ( byteCounter ) << " ";
                 //std::cout << " " << (unsigned long)(inputBytes[byteCounter+offset] ^ inputBytes[(maskCounter)+maskOffset]) << std::endl;
-                decodedInput += inputBytes[byteCounter + offset] ^ inputBytes[((maskCounter++) % 4) + maskOffset];
+                decodedInput += static_cast<char>(inputBytes[byteCounter + offset] ^ inputBytes[((maskCounter++) % 4) + maskOffset]);
                 byteCounter++;
             }
         } else {
             //Not Masked
             //std::cout<<"NOT MASKED"<<std::endl;
             unsigned long byteCounter = 0;
-            int offset = pcktLen.payloadOffset;
+            unsigned long offset = pcktLen.payloadOffset;
             while (byteCounter < pcktLen.length) {
                 decodedInput += inputBytes[byteCounter + offset];
                 byteCounter++;
@@ -261,7 +259,7 @@ std::string RFC_6455::decode(const std::string input) {
     return decodedInput;
 }
 
-std::string RFC_6455::encode(const std::string input) {
+std::string RFC_6455::encode(const std::string &input) {
     std::string encodedInput;
 
     unsigned long len = input.length();
