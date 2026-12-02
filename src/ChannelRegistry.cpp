@@ -38,23 +38,23 @@ bool ChannelRegistry::route(const std::string &channel, std::unique_ptr<Connecti
 
 void ChannelRegistry::beatAll() {
     Guard guard(lock);
-    for (auto & channel : channels) {
-        channel.second->doBeat();
+    for (auto &[key, channel] : channels) {
+        channel->doBeat();
     }
 }
 
 void ChannelRegistry::stopAll() {
     Guard guard(lock);
-    for (auto & channel : channels) {
-        channel.second->stop();
+    for (auto &[key, channel] : channels) {
+        channel->stop();
     }
 }
 
 int ChannelRegistry::usersConnected() {
     Guard guard(lock);
     int users = 0;
-    for (auto & channel : channels) {
-        users += channel.second->usersConnected();
+    for (auto &[key, channel] : channels) {
+        users += channel->usersConnected();
     }
     return users;
 }
@@ -62,8 +62,8 @@ int ChannelRegistry::usersConnected() {
 std::string ChannelRegistry::names() {
     Guard guard(lock);
     std::string ret;
-    for (auto & channel : channels) {
-        ret += channel.second->getName() + "\n";
+    for (auto &[key, channel] : channels) {
+        ret += channel->getName() + "\n";
     }
     return ret;
 }
