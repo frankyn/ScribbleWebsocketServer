@@ -16,8 +16,8 @@ beats = beats or 0
 function init()
 end
 
--- The server calls onBeat on every heartbeat: each time a client connects,
--- and at least every 25 seconds when none do.
+-- The server calls onBeat on every heartbeat: once every beat_interval_ms
+-- (1 second by default), whether or not clients connect.
 function onBeat()
   beats = beats + 1
 end

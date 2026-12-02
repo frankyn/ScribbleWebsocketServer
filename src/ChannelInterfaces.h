@@ -64,6 +64,9 @@ public:
     virtual void doBeat() = 0;
     virtual int usersConnected() = 0;
 
+    // Whether the channel is at its connection limit.
+    virtual bool isFull() = 0;
+
     // Loads the script and starts the channel. Returns false, leaving the
     // channel stopped, if the script fails to load.
     virtual bool start() = 0;
@@ -87,6 +90,10 @@ public:
     // Whether a channel with this key exists, so unknown channels can be
     // refused before the connection is upgraded.
     virtual bool exists(const std::string &channel) = 0;
+
+    // Whether the channel can take another connection, so a full channel
+    // can be refused before the connection is upgraded.
+    virtual bool hasRoom(const std::string &channel) = 0;
 
     // Moves the connection into the channel and returns true, or returns
     // false and leaves `connection` with the caller if no such channel exists.
