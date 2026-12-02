@@ -1,6 +1,7 @@
 #ifndef CHANNEL_INTERFACES_HEADER
 #define CHANNEL_INTERFACES_HEADER
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -58,7 +59,7 @@ public:
     virtual void updateScript(const std::string &script) = 0;
 
     // Takes ownership of the connection.
-    virtual void addConnection(Connection *connection) = 0;
+    virtual void addConnection(std::unique_ptr<Connection> connection) = 0;
 
     virtual void doBeat() = 0;
     virtual int usersConnected() = 0;
@@ -68,11 +69,11 @@ public:
     virtual void stop() = 0;
 };
 
-// Builds a channel from its record. The caller owns the result.
+// Builds a channel from its record.
 class ChannelFactory {
 public:
     virtual ~ChannelFactory() = default;
-    virtual ManagedChannel *create(const ChannelRecord &record) = 0;
+    virtual std::unique_ptr<ManagedChannel> create(const ChannelRecord &record) = 0;
 };
 
 // Finds the channel a new connection asked for.
@@ -84,9 +85,9 @@ public:
     // refused before the connection is upgraded.
     virtual bool exists(const std::string &channel) = 0;
 
-    // Hands the connection to the channel and returns true, or returns false
-    // (caller keeps ownership) if no such channel exists.
-    virtual bool route(const std::string &channel, Connection *connection) = 0;
+    // Moves the connection into the channel and returns true, or returns
+    // false and leaves `connection` with the caller if no such channel exists.
+    virtual bool route(const std::string &channel, std::unique_ptr<Connection> &connection) = 0;
 };
 
 }  // namespace scribble

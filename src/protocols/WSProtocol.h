@@ -1,4 +1,5 @@
 #include <string>
+#include <memory>
 #include <iostream>
 
 #ifndef WSPROTOCOL_HEADER
@@ -97,7 +98,7 @@ class WSProtocolFactory {
 public:
     virtual ~WSProtocolFactory() {}
 
-    virtual WSProtocol *create() = 0;
+    virtual std::unique_ptr<WSProtocol> create() = 0;
 };
 
 }  // namespace scribble

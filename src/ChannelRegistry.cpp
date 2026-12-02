@@ -1,4 +1,6 @@
+#include <utility>
 #include "ChannelRegistry.h"
+#include "Connection.h"
 
 namespace scribble {
 
@@ -8,38 +10,29 @@ ChannelRegistry::ChannelRegistry() = default;
 
 ChannelRegistry::~ChannelRegistry() {
     stopAll();
-    for (auto & channel : channels) {
-        delete channel.second;
-    }
-    channels.clear();
 }
 
-bool ChannelRegistry::add(const std::string &key, ManagedChannel *channel) {
+bool ChannelRegistry::add(const std::string &key, std::unique_ptr<ManagedChannel> channel) {
     Guard guard(lock);
-    if (channels.find(key) != channels.end()) {
-        delete channel;
-        return false;
-    }
-    channels[key] = channel;
-    return true;
+    return channels.emplace(key, std::move(channel)).second;
 }
 
 ManagedChannel *ChannelRegistry::find(const std::string &key) {
     Guard guard(lock);
-    ChannelMap::iterator it = channels.find(key);
-    return it == channels.end() ? NULL : it->second;
+    auto it = channels.find(key);
+    return it == channels.end() ? nullptr : it->second.get();
 }
 
 bool ChannelRegistry::exists(const std::string &channel) {
     return find(channel) != nullptr;
 }
 
-bool ChannelRegistry::route(const std::string &channel, Connection *connection) {
+bool ChannelRegistry::route(const std::string &channel, std::unique_ptr<Connection> &connection) {
     ManagedChannel *target = find(channel);
     if (!target) {
         return false;
     }
-    target->addConnection(connection);
+    target->addConnection(std::move(connection));
     return true;
 }
 
