@@ -56,7 +56,11 @@ TIDY_SOURCES = $(filter-out protocols/rfc_6455/sha1/% protocols/rfc_6455/base64/
                tests/unit_core.cpp tests/fakes.cpp protocols/rfc_6455/unit_protocol.cpp \
                scriptloader/unit_scriptloader.cc mysql/unit_mysql.cpp
 
+# CI runs `make tidy TIDY_FLAGS=--warnings-as-errors=*` so any finding fails.
+CLANG_TIDY ?= clang-tidy
+TIDY_FLAGS ?=
+
 tidy:
-	clang-tidy --quiet $(TIDY_SOURCES) -- $(CXXFLAGS) -I.
+	$(CLANG_TIDY) --quiet $(TIDY_FLAGS) $(TIDY_SOURCES) -- $(CXXFLAGS) -I.
 
 .PHONY: tidy

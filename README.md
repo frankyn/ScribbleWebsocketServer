@@ -29,7 +29,9 @@ $ make tidy       # should print no warnings
 ```
 
 Fix new findings, or add a `// NOLINT(check-name)` comment that says why
-the code is correct. The vendored `protocols/rfc_6455/sha1` and `base64`
+the code is correct. Every pull request runs the same check in CI
+(`.github/workflows/clang-tidy.yml`), where any finding fails the build.
+The vendored `protocols/rfc_6455/sha1` and `base64`
 code is not checked.
 
 # Usage
