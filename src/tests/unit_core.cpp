@@ -20,6 +20,8 @@
 #include "../ChannelRegistry.h"
 #include "../ChannelSynchronizer.h"
 #include "../Connection.h"
+#include "../ConnectionQueue.h"
+#include "../Console.h"
 #include "../protocols/rfc_6455/RFC_6455.h"
 #include "../common/Logger.h"
 
@@ -105,6 +107,26 @@ public:
 
 // ---- Tests ---------------------------------------------------------------
 
+void connectionQueueHandsOffInOrder() {
+    ConnectionQueue queue;
+    queue.push(7);
+    queue.push(9);
+
+    int desc = 0;
+    assert(queue.pop(desc, 10) && desc == 7);
+    assert(queue.pop(desc, 10) && desc == 9);
+    assert(!queue.pop(desc, 10));  // times out when empty
+}
+
+void connectionQueueWakesWaitingConsumer() {
+    ConnectionQueue queue;
+    int received = 0;
+    std::thread consumer([&] { queue.pop(received, 2000); });
+    queue.push(42);
+    consumer.join();
+    assert(received == 42);
+}
+
 void registryRoutesToKnownChannelsOnly() {
     ChannelRegistry registry;
     ChannelRecord record = {1, "Chat", "chat", "-- lua"};
@@ -176,6 +198,24 @@ void synchronizerHonoursInterval() {
     assert(factory.created.size() == 2);
 }
 
+void consoleRunsRegisteredCommands() {
+    std::istringstream in("connected bogus help quit connected");
+    std::ostringstream out;
+    Console console(in, out);
+    int calls = 0;
+    console.addCommand("connected", "connected user count",
+                       [&calls](std::ostream &o) { ++calls; o << "Connected: 3\n"; });
+
+    console.run();
+
+    assert(calls == 1);  // input after quit is not read
+    std::string text = out.str();
+    assert(text.find("Connected: 3") != std::string::npos);
+    assert(text.find("'bogus' not a valid command") != std::string::npos);
+    assert(text.find("connected - connected user count") != std::string::npos);
+    assert(text.find("quit - exit program") != std::string::npos);
+}
+
 void loggerWritesToInjectedSink() {
     MemoryLogSink sink;
     Logger::Instance()->setSink(&sink);
@@ -191,9 +231,12 @@ int main() {
 
     RUN(loggerWritesToInjectedSink);
     Logger::Instance()->setSink(&quiet);
+    RUN(connectionQueueHandsOffInOrder);
+    RUN(connectionQueueWakesWaitingConsumer);
     RUN(registryRoutesToKnownChannelsOnly);
     RUN(synchronizerStartsNewChannelsAndQueuesScriptUpdates);
     RUN(synchronizerHonoursInterval);
+    RUN(consoleRunsRegisteredCommands);
 
     Logger::Instance()->setSink(NULL);
     std::cout << "All core tests passed" << std::endl;
