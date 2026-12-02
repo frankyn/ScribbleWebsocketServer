@@ -228,9 +228,56 @@ void channelRefusesDuplicateConnectionID() {
     channel.stop();
 }
 
+void channelDoesNotStartWhenScriptFailsToLoad() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    script->failLoads = true;
+    ChannelRecord record = {1, "Chat", "chat", "broken"};
+    Channel channel(record, std::move(owned));
+
+    bool started = channel.start();
+
+    CHECK(!started);
+    CHECK(!channel.IsRunning());
+    CHECK(script->count("init") == 0);
+}
+
+void channelKeepsOldScriptWhenReloadFails() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "good"};
+    Channel channel(record, std::move(owned));
+    channel.start();
+    channel.updateScript("broken");
+    script->failLoads = true;
+
+    channel.doBeat();
+
+    // currentScript() reports the broken script, so the synchronizer does
+    // not queue it again; the old handlers keep running.
+    CHECK(channel.currentScript() == "broken");
+    CHECK(script->count("onBeat") == 1);
+    channel.stop();
+}
+
+void channelReloadsScriptOnBeat() {
+    ChannelRecord record = {1, "Chat", "chat", "v1"};
+    Channel channel(record, std::make_unique<RecordingScript>());
+    channel.start();
+    channel.updateScript("v2");
+
+    channel.doBeat();
+
+    CHECK(channel.currentScript() == "v2");
+    channel.stop();
+}
+
 }  // namespace
 
 void runChannelTests() {
+    RUN(channelDoesNotStartWhenScriptFailsToLoad);
+    RUN(channelKeepsOldScriptWhenReloadFails);
+    RUN(channelReloadsScriptOnBeat);
     RUN(channelClosesConnectionsOverTheLimit);
     RUN(channelReadsWholeBurstFromOneEvent);
     RUN(channelAnswersControlFrames);

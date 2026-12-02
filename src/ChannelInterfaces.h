@@ -67,7 +67,9 @@ public:
     // Whether the channel is at its connection limit.
     virtual bool isFull() = 0;
 
-    virtual void start() = 0;
+    // Loads the script and starts the channel. Returns false, leaving the
+    // channel stopped, if the script fails to load.
+    virtual bool start() = 0;
 
     // Ask the channel to stop and wait for it.
     virtual void stop() = 0;

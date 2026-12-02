@@ -46,14 +46,17 @@ Channel::~Channel() {
     ::close(eventFD);
 }
 
-void Channel::start() {
+bool Channel::start() {
     Log("Channel " + this->name + " is being setup");
     {
         StateGuard guard(stateLock);
-        logicModule->loadText(this->scriptFile);
+        if (logicModule->loadText(this->scriptFile) != 0) {
+            Log("Channel " + this->name + ": script failed to load; channel not started");
+            return false;
+        }
         logicModule->call("init");
     }
-    ThreadClass::Start();
+    return ThreadClass::Start();
 }
 
 void Channel::stop() {
@@ -73,7 +76,10 @@ bool Channel::isFull() {
 
 std::string Channel::currentScript() {
     StateGuard guard(stateLock);
-    return scriptUpdate.empty() ? scriptFile : scriptUpdate;
+    if (!scriptUpdate.empty()) {
+        return scriptUpdate;
+    }
+    return failedScript.empty() ? scriptFile : failedScript;
 }
 
 void Channel::updateScript(const std::string &script) {
@@ -210,10 +216,18 @@ bool Channel::dispatchMessages(Connection *conn) {
 void Channel::doBeat() {
     StateGuard guard(stateLock);
     if (!scriptUpdate.empty()) {
-        scriptFile = scriptUpdate;
-        scriptUpdate = "";
-        logicModule->loadText(this->scriptFile);
-        Log("Channel: Reloaded script");
+        // Reloads run in the same Lua state, so globals the script keeps
+        // (and init's work) carry over. A failed reload keeps the old script.
+        std::string update = std::move(scriptUpdate);
+        scriptUpdate.clear();
+        if (logicModule->loadText(update) == 0) {
+            scriptFile = std::move(update);
+            failedScript.clear();
+            Log("Channel " + this->name + ": reloaded script");
+        } else {
+            failedScript = std::move(update);
+            Log("Channel " + this->name + ": new script failed to load; still running the old one");
+        }
     }
     /*
       Giving LUA Module onBeat method will give it life more

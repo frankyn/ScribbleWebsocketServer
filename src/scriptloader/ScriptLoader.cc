@@ -30,8 +30,7 @@ int ScriptLoader::load(const std::string &filename) {
     if (err_num == 0) {
         err_num = lua_pcall(m_state, 0, 0, 0);
     }
-    reportError(err_num, "LOAD ERROR");
-    return 0;
+    return reportError(err_num, "LOAD ERROR");
 }
 
 int ScriptLoader::loadText(const std::string &script) {
@@ -40,14 +39,12 @@ int ScriptLoader::loadText(const std::string &script) {
     if (err_num == 0) {
         err_num = lua_pcall(m_state, 0, 0, 0);
     }
-    reportError(err_num, "LOAD ERROR");
-    return 0;
+    return reportError(err_num, "LOAD ERROR");
 }
 
 int ScriptLoader::loadLib(const std::string &filename) {
     Log("ScriptLoader: LOAD LIB " + filename);
-    reportError(luaL_dofile(m_state, filename.c_str()), "LOAD LIB ERROR");
-    return 0;
+    return reportError(luaL_dofile(m_state, filename.c_str()), "LOAD LIB ERROR");
 }
 
 int ScriptLoader::addProc(lua_CFunction fn,
