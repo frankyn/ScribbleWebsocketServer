@@ -36,6 +36,11 @@ private:
     void Setup() override;
     void Execute() override;
 
+    // Reads the opening handshake and hands the connection to its channel.
+    // Returns false, leaving the connection with the caller, if the
+    // handshake fails or no channel takes it.
+    bool routeAfterHandshake(Connection *connection);
+
     ConnectionQueue &queue;
     WSProtocolFactory &protocols;
     ChannelDirectory &channels;
