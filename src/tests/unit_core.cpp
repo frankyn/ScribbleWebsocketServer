@@ -684,6 +684,37 @@ void selectorHangsUpOnSilentClients() {
     ::close(fds[1]);
 }
 
+void selectorTimesOutClientsThatTrickleBytes() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory, std::chrono::milliseconds(200));
+    int fds[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    std::atomic<bool> hungUp{false};
+    // One byte every 20 ms: each read finishes well inside the timeout, but
+    // the whole request would take several seconds.
+    std::thread client([&] {
+        for (char c : HANDSHAKE) {
+            if (::send(fds[1], &c, 1, MSG_NOSIGNAL) != 1) {
+                hungUp = true;
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    });
+    auto started = std::chrono::steady_clock::now();
+
+    selector.handle(fds[0]);
+    auto took = std::chrono::steady_clock::now() - started;
+    client.join();
+
+    CHECK(took < std::chrono::seconds(1));
+    CHECK(directory.routed.empty());
+    CHECK(hungUp);
+    ::close(fds[1]);
+}
+
 void selectorReadsHandshakeSplitAcrossPackets() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -952,6 +983,7 @@ int main() {
     RUN(selectorRoutesNothingFromSilentClients);
     RUN(selectorHangsUpOnSilentClients);
     RUN(selectorReadsHandshakeSplitAcrossPackets);
+    RUN(selectorTimesOutClientsThatTrickleBytes);
     RUN(sendToClosedPeerReturnsError);
     RUN(channelReadsWholeBurstFromOneEvent);
     RUN(channelAnswersControlFrames);
