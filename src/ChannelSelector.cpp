@@ -10,6 +10,10 @@ static const int QUEUE_POLL_MS = 500;
 // Larger opening requests are rejected.
 static const size_t MAX_HANDSHAKE_BYTES = 8192;
 
+// Sent instead of the upgrade when the requested channel does not exist.
+static const std::string NOT_FOUND_RESPONSE =
+        "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+
 ChannelSelector::ChannelSelector(ConnectionQueue &queue,
                                  WSProtocolFactory &protocols,
                                  ChannelDirectory &channels,
@@ -73,15 +77,19 @@ void ChannelSelector::handle(int desc) {
     if (!request.empty()) {
         Log("Channel Selector: handshake received");
         WSAttributes attributes;
-        if (connection->handshake(request, &attributes) == 0) {
+        if (connection->handshake(request, &attributes) != 0) {
+            Log("Channel Selector: unable to find protocol");
+        } else if (!channels.exists(attributes.channel)) {
+            // Refuse before upgrading, so clients see why the connection failed.
+            Log("Channel Selector: Channel Not found: " + attributes.channel);
+            connection->send(NOT_FOUND_RESPONSE.c_str(), NOT_FOUND_RESPONSE.length());
+        } else {
             connection->send(attributes.response.c_str(), attributes.response.length());
             if (channels.route(attributes.channel, connection)) {
                 Log("Channel Selector: Connection sent to: " + attributes.channel);
                 return;
             }
             Log("Channel Selector: Channel Not found");
-        } else {
-            Log("Channel Selector: unable to find protocol");
         }
     }
 
