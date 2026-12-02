@@ -568,7 +568,6 @@ void selectorAnswersHandshakeWithSwitchingProtocols() {
 }
 
 void selectorAnswersUnknownChannelWith404() {
-    // Arrange
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
     FakeDirectory directory;
@@ -578,18 +577,15 @@ void selectorAnswersUnknownChannelWith404() {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
-    // Act
     selector.handle(fds[0]);
     std::string response = readAll(fds[1]);
 
-    // Assert
     CHECK(response.find("HTTP/1.1 404 Not Found") == 0);
     CHECK(response.find("101") == std::string::npos);
     ::close(fds[1]);
 }
 
 void selectorClosesUnknownChannelWithoutRouting() {
-    // Arrange
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
     FakeDirectory directory;
@@ -599,13 +595,11 @@ void selectorClosesUnknownChannelWithoutRouting() {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     CHECK(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
-    // Act
     selector.handle(fds[0]);
     readAll(fds[1]);  // the 404 response
     char byte;
     ssize_t received = ::recv(fds[1], &byte, 1, 0);
 
-    // Assert
     CHECK(directory.routed.empty());
     CHECK(received == 0);  // peer closed
     ::close(fds[1]);
