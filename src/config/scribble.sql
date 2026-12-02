@@ -10,13 +10,25 @@ CREATE TABLE `apps` (
 LOCK TABLES `apps` WRITE;
 /*Sample Data: the script column holds plain Lua source*/
 /*!40000 ALTER TABLE `apps` DISABLE KEYS */;
-INSERT INTO `apps` VALUES (4,'ScribbleChat','scribblechat_channel','function init()
+INSERT INTO `apps` VALUES (4,'ScribbleChat','scribblechat_channel','-- Heartbeats counted by onBeat. Kept across script reloads.
+beats = beats or 0
+
+function init()
 end
 
+-- The server calls onBeat on every heartbeat: each time a client connects,
+-- and at least every 25 seconds when none do.
 function onBeat()
+  beats = beats + 1
 end
 
+-- "/beats" replies to the sender alone with "beats N", so tests can see
+-- that onBeat runs. Every other message goes to everyone else.
 function onMessage(uid, msg)
+  if msg == "/beats" then
+    sendTo(uid, "beats " .. beats)
+    return
+  end
   broadcast(uid, msg)
 end
 

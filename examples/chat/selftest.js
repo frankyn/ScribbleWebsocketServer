@@ -55,6 +55,23 @@
         throw new Error(`got ${got.length} messages: ${got.map((m) => m.slice(prefix.length)).join(",")}`);
       }
     }],
+    ["onBeat runs on each heartbeat (a new connection triggers one)", async (ctx) => {
+      const beats = async () => {
+        const from = ctx.a.received.length;
+        ctx.a.send("/beats");
+        const reply = await ctx.a.next((m) => /^beats \d+$/.test(m), 3000, from);
+        return Number(reply.split(" ")[1]);
+      };
+      const before = await beats();
+      // Stays open until the end so its "User disconnected" can't reach
+      // B before the next check.
+      ctx.extra = new Client(ctx.url);
+      await ctx.extra.open();
+      await sleep(300);
+      const after = await beats();
+      if (!(after > before)) throw new Error(`beat count went from ${before} to ${after}`);
+      if (ctx.b.received.includes("/beats")) throw new Error("\"/beats\" was broadcast to B");
+    }],
     ["Closing A tells B \"User disconnected\"", async (ctx) => {
       const from = ctx.b.received.length;
       ctx.a.close();
@@ -114,7 +131,7 @@
         if (!ctx.connected) break; // nothing else can run without a connection
       }
     }
-    [ctx.a, ctx.b].forEach((client) => client && client.close());
+    [ctx.a, ctx.b, ctx.extra].forEach((client) => client && client.close());
 
     const skipped = checks.length - passed - failed;
     $("summary").dataset.status = failed ? "fail" : "pass";

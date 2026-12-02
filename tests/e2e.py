@@ -2,7 +2,8 @@
 
 Usage: python3 tests/e2e.py [PORT] [CHANNEL]
 Defaults: port 1035 and the sample channel from src/config/scribble.sql,
-whose script broadcasts messages and "User disconnected".
+whose script broadcasts messages and "User disconnected", and answers
+"/beats" with the number of heartbeats (onBeat calls) so far.
 Each check prints PASS/FAIL; the exit status is non-zero if any fail.
 Uses only the standard library and nothing about server internals.
 """
@@ -220,6 +221,29 @@ def run():
     z, head, _, _ = connect()
     report("server survives sending to a reset peer", head.startswith("HTTP/1.1 101"))
     x.close(); z.close()
+
+    # 13. onBeat runs on each heartbeat. A new connection makes the listener
+    #     run one, so the count the script reports for "/beats" must go up.
+    h, _, rest_h, _ = connect(); rh = Reader(h, rest_h)
+    time.sleep(0.3)
+
+    def beats():
+        h.sendall(frame(b"/beats"))
+        while True:  # skip "User disconnected" notices from earlier checks
+            _, p = rh.frame()
+            if p.startswith(b"beats "):
+                return int(p.split()[1])
+
+    try:
+        first = beats()
+        extra, _, _, _ = connect()
+        time.sleep(0.3)
+        second = beats()
+        extra.close()
+        report("onBeat runs on each heartbeat", second > first, f"beats {first} -> {second}")
+    except Exception as e:
+        report("onBeat runs on each heartbeat", False, repr(e))
+    h.close()
 
     fails = sum(1 for t, _ in results if t == "FAIL")
     print(f"--- {sum(1 for t, _ in results if t == 'PASS')} passed, {fails} failed")

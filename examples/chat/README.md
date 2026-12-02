@@ -44,7 +44,10 @@ a freshly built server, after the unit tests and `tests/e2e.py`.
 ## What the self-test checks
 
 It expects the sample channel script from `src/config/scribble.sql`: every
-message goes to every other user, and leaving sends `User disconnected`.
+message goes to every other user, leaving sends `User disconnected`, and
+`/beats` gets a private reply, `beats N`, with the number of heartbeats so
+far. The script's `onBeat()` runs on every heartbeat: each time a client
+connects, and at least every 25 seconds otherwise.
 
 1. Two clients connect to the channel.
 2. A message from A reaches B unchanged.
@@ -53,8 +56,11 @@ message goes to every other user, and leaving sends `User disconnected`.
 5. UTF-8 text (accents, CJK, emoji) survives the round trip.
 6. A 70,000-character message arrives whole (needs the 64-bit length header).
 7. A burst of 20 messages arrives complete and in order.
-8. Closing A sends `User disconnected` to B.
-9. A connection to an unknown channel is refused.
+8. `onBeat()` runs on each heartbeat: A asks for `/beats`, a third client
+   connects (which triggers a heartbeat), and the count A gets back is
+   higher. B never sees `/beats`.
+9. Closing A sends `User disconnected` to B.
+10. A connection to an unknown channel is refused.
 
 Browsers don't expose WebSocket ping frames or let a page split a handshake,
 so those cases are covered by the server's own tests, not this page.
