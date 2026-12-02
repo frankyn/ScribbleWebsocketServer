@@ -748,6 +748,32 @@ void channelReadsWholeBurstFromOneEvent() {
     channel.stop();
 }
 
+void channelRefusesDuplicateConnectionID() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "-- script"};
+    Channel channel(record, std::move(owned));
+    channel.start();
+    int first[2], second[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, first) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, second) == 0);
+    channel.addConnection(std::make_unique<Connection>(first[0], std::make_unique<RFC_6455>(), "same"));
+
+    channel.addConnection(std::make_unique<Connection>(second[0], std::make_unique<RFC_6455>(), "same"));
+
+    CHECK(channel.usersConnected() == 1);
+    CHECK(script->count("onConnect") == 1);
+    char byte;
+    CHECK(::recv(second[1], &byte, 1, 0) == 0);  // duplicate was hung up on
+    // The first connection still works.
+    std::string hello = RFC_6455().encode("hello");
+    CHECK(::send(first[1], hello.c_str(), hello.size(), 0) == (ssize_t) hello.size());
+    CHECK(waitFor([&] { return script->messages().size() == 1; }));
+    ::close(first[1]);
+    ::close(second[1]);
+    channel.stop();
+}
+
 void channelRemovesConnectionWhenClientHangsUp() {
     ChannelRecord record = {1, "Chat", "chat", "-- script"};
     Channel channel(record, std::make_unique<RecordingScript>());
@@ -957,6 +983,7 @@ int main() {
     RUN(channelAnswersControlFrames);
     RUN(channelDisconnectsOversizedMessage);
     RUN(channelRemovesConnectionWhenClientHangsUp);
+    RUN(channelRefusesDuplicateConnectionID);
     RUN(selectorThreadStopsPromptly);
     RUN(consoleRunsRegisteredCommands);
     RUN(consoleStopsReadingAtQuit);
