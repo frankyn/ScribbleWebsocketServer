@@ -18,7 +18,7 @@
 */
 class ServerStatus {
 public:
-    virtual ~ServerStatus() {}
+    virtual ~ServerStatus() = default;
 
     virtual int usersConnected() = 0;
 
@@ -35,10 +35,10 @@ public:
 */
 class Server : public ThreadClass, public ServerStatus {
 public:
-    Server(const ServerConfig &config, ChannelRegistry &registry,
+    Server(ServerConfig config, ChannelRegistry &registry,
            ChannelSynchronizer &synchronizer, WSProtocolFactory &protocols);
 
-    ~Server();
+    ~Server() override;
 
     // Loads channels, starts the selectors and begins listening.
     // Returns false if the server could not start.
@@ -48,14 +48,14 @@ public:
     void stop();
 
     // ServerStatus
-    int usersConnected();
+    int usersConnected() override;
 
-    std::string availableChannels();
+    std::string availableChannels() override;
 
 private:
-    void Setup();
+    void Setup() override;
 
-    void Execute();
+    void Execute() override;
 
     ServerConfig config;
     ChannelRegistry &registry;

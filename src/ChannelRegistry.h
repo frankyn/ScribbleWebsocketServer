@@ -16,8 +16,12 @@ class ChannelRegistry : public ChannelDirectory {
 public:
     ChannelRegistry();
 
+    ChannelRegistry(const ChannelRegistry &) = delete;
+
+    ChannelRegistry &operator=(const ChannelRegistry &) = delete;
+
     // Stops and deletes every channel.
-    ~ChannelRegistry();
+    ~ChannelRegistry() override;
 
     // Takes ownership. Returns false (and deletes `channel`) if the key is
     // already registered.
@@ -28,7 +32,7 @@ public:
     ManagedChannel *find(const std::string &key);
 
     // ChannelDirectory
-    bool route(const std::string &channel, Connection *connection);
+    bool route(const std::string &channel, Connection *connection) override;
 
     void beatAll();
 
@@ -42,11 +46,7 @@ public:
     size_t size();
 
 private:
-    ChannelRegistry(const ChannelRegistry &);
-
-    ChannelRegistry &operator=(const ChannelRegistry &);
-
-    typedef std::map<std::string, ManagedChannel *> ChannelMap;
+    using ChannelMap = std::map<std::string, ManagedChannel *>;
 
     std::mutex lock;
     ChannelMap channels;

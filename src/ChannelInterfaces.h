@@ -27,7 +27,7 @@ struct ChannelRecord {
 // Where channel definitions come from (the database, a file, a test).
 class ChannelSource {
 public:
-    virtual ~ChannelSource() {}
+    virtual ~ChannelSource() = default;
 
     // Fills `records`; returns false if the source could not be read.
     virtual bool loadAll(std::vector<ChannelRecord> &records) = 0;
@@ -36,7 +36,7 @@ public:
 // Operations a channel script may perform.
 class ChannelActions {
 public:
-    virtual ~ChannelActions() {}
+    virtual ~ChannelActions() = default;
 
     // Send to every connection except `fromID`.
     virtual int broadcast(const std::string &fromID, const std::string &message) = 0;
@@ -49,7 +49,7 @@ public:
 // A running channel, as the registry and server see it.
 class ManagedChannel {
 public:
-    virtual ~ManagedChannel() {}
+    virtual ~ManagedChannel() = default;
 
     virtual std::string getName() = 0;
 
@@ -74,7 +74,7 @@ public:
 // Builds a channel from its record. The caller owns the result.
 class ChannelFactory {
 public:
-    virtual ~ChannelFactory() {}
+    virtual ~ChannelFactory() = default;
 
     virtual ManagedChannel *create(const ChannelRecord &record) = 0;
 };
@@ -82,7 +82,7 @@ public:
 // Finds the channel a new connection asked for.
 class ChannelDirectory {
 public:
-    virtual ~ChannelDirectory() {}
+    virtual ~ChannelDirectory() = default;
 
     // Hands the connection to the channel and returns true, or returns false
     // (caller keeps ownership) if no such channel exists.

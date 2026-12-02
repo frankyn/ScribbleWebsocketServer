@@ -1,12 +1,12 @@
 #include "Console.h"
+#include <utility>
 
 Console::Console(std::istream &in, std::ostream &out) : in(in), out(out) {
 }
 
 void Console::addCommand(const std::string &name, const std::string &description,
                          Handler handler) {
-    Command command = {name, description, handler};
-    commands.push_back(command);
+    commands.push_back(Command{name, description, std::move(handler)});
 }
 
 bool Console::execute(const std::string &input) {
@@ -17,9 +17,9 @@ bool Console::execute(const std::string &input) {
         printHelp();
         return true;
     }
-    for (size_t i = 0; i < commands.size(); ++i) {
-        if (commands[i].name == input) {
-            commands[i].handler(out);
+    for (auto & command : commands) {
+        if (command.name == input) {
+            command.handler(out);
             return true;
         }
     }
@@ -42,8 +42,8 @@ void Console::run() {
 void Console::printHelp() {
     out << "Commands:\n"
         << "help - list of commands\n";
-    for (size_t i = 0; i < commands.size(); ++i) {
-        out << commands[i].name << " - " << commands[i].description << "\n";
+    for (auto & command : commands) {
+        out << command.name << " - " << command.description << "\n";
     }
     out << "quit - exit program\n" << std::endl;
 }

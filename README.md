@@ -18,6 +18,20 @@ $ make            # builds ./Scribble
 $ make unit       # builds ./tests/unit_core (no database needed)
 ```
 
+# Static analysis
+
+The repo's `.clang-tidy` sets the checks every PR should pass. With
+clang-tidy 18 or newer installed (`sudo apt-get install clang-tidy`):
+
+```
+$ cd src
+$ make tidy       # should print no warnings
+```
+
+Fix new findings, or add a `// NOLINT(check-name)` comment that says why
+the code is correct. The vendored `protocols/rfc_6455/sha1` and `base64`
+code is not checked.
+
 # Usage
 
 Copy `src/config/config.lua.example` to `src/config/config.lua`, fill in the
