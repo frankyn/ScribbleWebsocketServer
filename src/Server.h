@@ -7,6 +7,7 @@
 #include "./common/TCPListener.h"
 #include "./common/ThreadClass.h"
 #include "./protocols/WSProtocol.h"
+#include "ChannelHeartbeat.h"
 #include "ChannelRegistry.h"
 #include "ChannelSelector.h"
 #include "ChannelSynchronizer.h"
@@ -29,7 +30,8 @@ public:
 /*
     Server:
         Accepts TCP connections and queues them for the channel selectors.
-        Between accepts it syncs channels and sends each channel a beat.
+        A ChannelHeartbeat thread syncs channels and sends each channel a
+        beat on a fixed schedule.
 
         Collaborators are passed in; main() decides which implementations
         to use.
@@ -64,6 +66,7 @@ private:
     ConnectionQueue queue;
     std::vector<std::unique_ptr<ChannelSelector>> selectors;
     TCPListener listenerSocket;
+    ChannelHeartbeat heartbeat;
 };
 
 }  // namespace scribble

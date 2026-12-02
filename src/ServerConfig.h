@@ -14,6 +14,7 @@ struct ServerConfig {
     int connectionQueue;     // listen() backlog
     int channelSelectors;    // number of handshake threads
     int scriptUpdateDelay;   // seconds between channel/script syncs
+    int beatIntervalMs = 1000;  // milliseconds between onBeat calls (optional)
 
     std::string dbHost;
     std::string dbUsername;

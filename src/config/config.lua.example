@@ -3,6 +3,8 @@ config = {}
 config.channel_selectors = 5
 config.port = 1035
 config.script_update_delay = 30
+-- Milliseconds between onBeat calls (optional, default 1000)
+config.beat_interval_ms = 1000
 config.connection_queue = 10
 config.db_host = "<MYSQL_HOST>"
 config.db_username = "<MYSQL_USERNAME>"
