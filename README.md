@@ -82,7 +82,8 @@ of the server depends on small interfaces:
 
 | Component | Responsibility | Depends on |
 |---|---|---|
-| `Server` | accept loop, beats, start/stop | `ChannelRegistry`, `ChannelSynchronizer`, `WSProtocolFactory` |
+| `Server` | accept loop, start/stop | `ChannelRegistry`, `ChannelSynchronizer`, `WSProtocolFactory` |
+| `ChannelHeartbeat` | beats and channel syncs on a schedule | `ChannelRegistry`, `ChannelSynchronizer` |
 | `ChannelSelector` | handshake and route new sockets | `ConnectionQueue`, `WSProtocolFactory`, `ChannelDirectory` |
 | `ChannelSynchronizer` | add new channels, queue script updates | `ChannelSource`, `ChannelFactory` |
 | `ChannelRegistry` | own running channels (thread-safe) | `ManagedChannel` |

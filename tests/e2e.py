@@ -222,8 +222,8 @@ def run():
     report("server survives sending to a reset peer", head.startswith("HTTP/1.1 101"))
     x.close(); z.close()
 
-    # 13. onBeat runs on each heartbeat. A new connection makes the listener
-    #     run one, so the count the script reports for "/beats" must go up.
+    # 13. onBeat runs on a schedule (beat_interval_ms, 1 s by default), so the
+    #     count the script reports for "/beats" must go up while we wait.
     h, _, rest_h, _ = connect(); rh = Reader(h, rest_h)
     time.sleep(0.3)
 
@@ -236,10 +236,8 @@ def run():
 
     try:
         first = beats()
-        extra, _, _, _ = connect()
-        time.sleep(0.3)
+        time.sleep(1.5)
         second = beats()
-        extra.close()
         report("onBeat runs on each heartbeat", second > first, f"beats {first} -> {second}")
     except Exception as e:
         report("onBeat runs on each heartbeat", False, repr(e))

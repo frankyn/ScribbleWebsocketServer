@@ -16,6 +16,10 @@ static const std::string BAD_REQUEST_RESPONSE =
         "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nSec-WebSocket-Version: 13\r\n"
         "Content-Length: 0\r\n\r\n";
 
+// Sent instead of the upgrade when the requested channel is full.
+static const std::string FULL_RESPONSE =
+        "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+
 // Sent instead of the upgrade when the requested channel does not exist.
 static const std::string NOT_FOUND_RESPONSE =
         "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
@@ -30,14 +34,23 @@ ChannelSelector::ChannelSelector(ConnectionQueue &connectionQueue,
 
 namespace {
 // Reads the client's HTTP upgrade request up to the blank line that ends
-// its headers. Returns an empty string on timeout, error or oversize input.
-std::string readHandshake(Connection &connection) {
+// its headers. Returns an empty string on error, oversize input, or if the
+// whole request has not arrived within `timeout`. The timeout covers the
+// whole request, so a client trickling bytes cannot hold the thread longer.
+std::string readHandshake(Connection &connection, std::chrono::milliseconds timeout) {
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point deadline = Clock::now() + timeout;
     std::string request;
     char buffer[1024];
     while (request.find("\r\n\r\n") == std::string::npos) {
         if (request.size() > MAX_HANDSHAKE_BYTES) {
             return {};
         }
+        auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
+        if (remaining <= std::chrono::milliseconds(0)) {
+            return {};
+        }
+        connection.setReceiveTimeout(remaining);
         int bytes = connection.recv(buffer, sizeof(buffer));
         if (bytes < 0 && errno == EINTR) {
             continue;
@@ -79,9 +92,9 @@ void ChannelSelector::handle(int desc) {
 
 bool ChannelSelector::routeAfterHandshake(std::unique_ptr<Connection> &connection) {
     Log("Channel Selector: waiting for handshake");
-    // A client that connects and never sends must not hold this thread.
-    connection->setReceiveTimeout(handshakeTimeout);
-    std::string request = readHandshake(*connection);
+    // A client that connects and never finishes its request must not hold
+    // this thread.
+    std::string request = readHandshake(*connection, handshakeTimeout);
     connection->setReceiveTimeout(std::chrono::milliseconds(0));
     Log("Channel Selector: handshake checking");
     if (request.empty()) {
@@ -98,6 +111,11 @@ bool ChannelSelector::routeAfterHandshake(std::unique_ptr<Connection> &connectio
         // Refuse before upgrading, so clients see why the connection failed.
         Log("Channel Selector: Channel Not found: " + attributes.channel);
         connection->send(NOT_FOUND_RESPONSE.c_str(), NOT_FOUND_RESPONSE.length());
+        return false;
+    }
+    if (!channels.hasRoom(attributes.channel)) {
+        Log("Channel Selector: Channel full: " + attributes.channel);
+        connection->send(FULL_RESPONSE.c_str(), FULL_RESPONSE.length());
         return false;
     }
     connection->send(attributes.response.c_str(), attributes.response.length());

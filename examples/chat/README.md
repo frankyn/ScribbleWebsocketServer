@@ -47,8 +47,8 @@ the `Unit tests` workflow (`.github/workflows/unit-tests.yml`).
 It expects the sample channel script from `src/config/scribble.sql`: every
 message goes to every other user, leaving sends `User disconnected`, and
 `/beats` gets a private reply, `beats N`, with the number of heartbeats so
-far. The script's `onBeat()` runs on every heartbeat: each time a client
-connects, and at least every 25 seconds otherwise.
+far. The script's `onBeat()` runs on every heartbeat: once every
+`beat_interval_ms` (1 second by default).
 
 1. Two clients connect to the channel.
 2. A message from A reaches B unchanged.
@@ -57,9 +57,8 @@ connects, and at least every 25 seconds otherwise.
 5. UTF-8 text (accents, CJK, emoji) survives the round trip.
 6. A 70,000-character message arrives whole (needs the 64-bit length header).
 7. A burst of 20 messages arrives complete and in order.
-8. `onBeat()` runs on each heartbeat: A asks for `/beats`, a third client
-   connects (which triggers a heartbeat), and the count A gets back is
-   higher. B never sees `/beats`.
+8. `onBeat()` runs on each heartbeat: A asks for `/beats`, waits 1.5
+   seconds, and the count A gets back is higher. B never sees `/beats`.
 9. Closing A sends `User disconnected` to B.
 10. A connection to an unknown channel is refused.
 

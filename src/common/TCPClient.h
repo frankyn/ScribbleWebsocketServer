@@ -13,6 +13,10 @@ public:
     int connect(const char *, const char *);
     int recv(void *, size_t len, int flags = 0);
     int send(const void *, size_t len);
+
+    // Sends what the socket can take now without blocking. Returns the bytes
+    // sent, or -1 with errno set (EAGAIN/EWOULDBLOCK when none fit).
+    long sendNonBlocking(const void *, size_t len);
     void *get_in_addr(struct sockaddr *);
 
 private:
