@@ -156,7 +156,6 @@ void RFC_6455::packetLength(const std::string input, WSPacketLength *pcktLen) {
     const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
     unsigned long length = inputBytes[1] & 0x7F;
     unsigned payloadOffset = 2;
-
     if (length == 126) {
         //126 - 16-bit length in bytes 2-3
         if (input.size() < 4) return;
@@ -173,7 +172,6 @@ void RFC_6455::packetLength(const std::string input, WSPacketLength *pcktLen) {
         if (length > (1UL << 62)) return;
         payloadOffset = 10;
     }
-
     unsigned maskBytes = hasMask(input) ? 4 : 0;
     if (input.size() < payloadOffset + maskBytes) {
         return;
@@ -241,12 +239,9 @@ std::string RFC_6455::decode(const std::string input) {
 
 std::string RFC_6455::encode(const std::string input) {
     std::string encodedInput;
-
     unsigned long len = input.length();
-
     // FIN + text frame; server frames are never masked.
     encodedInput += static_cast<char>(0x81);
-
     if (len <= 125) {
         encodedInput += static_cast<char>(len);
     } else if (len <= 65535) {
