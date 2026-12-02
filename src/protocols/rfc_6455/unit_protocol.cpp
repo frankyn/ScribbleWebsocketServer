@@ -86,50 +86,72 @@ int main() {
            0x80 0x02 0x6c 0x6f (contains "lo")
       */
 
-//  std::cout << "Case 5...testing....framented packets" << std::endl;
-//  std::cout << "--testing (1/4) fragment of packet...";
-//  assert ( protocolTest->packetComplete ( exampleWSMessage_split_1 ) == 0 );
-//  std::cout << "ok" << std::endl;
-//
-//  std::cout << "Case 6...testing....fragmented packets" << std::endl;
-//  std::cout << "--testing (2/4) fragment of packet...";
-//  assert ( protocolTest->packetComplete ( exampleWSMessage_split_1+exampleWSMessage_split_2 ) == 0 );
-//  std::cout << "ok" << std::endl;
-//
-//  std::cout << "Case 7...testing....fragmented packets" << std::endl;
-//  std::cout << "--testing (3/4) fragment of packet...";
-//  assert ( protocolTest->packetComplete ( exampleWSMessage_split_1+exampleWSMessage_split_2+exampleWSMessage_split_3 ) == 0 );
-//  std::cout << "ok" << std::endl;
-//
-//  std::cout << "Case 8...testing....fragmented packets" << std::endl;
-//  std::cout << "--testing (4/4) fragment of packet...";
-//  assert ( protocolTest->packetComplete ( exampleWSMessage_split_1+exampleWSMessage_split_2+exampleWSMessage_split_3+exampleWSMessage_split_4 ) == 1 );
-//  std::cout << "ok" << std::endl;
-//
-//  std::cout << "Case 9...testing....fragmented packets" << std::endl;
-//  std::cout << "--testing decoding of fragmented packet...";
-//  assert ( exampleWSMessage_split_payload.compare ( protocolTest->decode ( exampleWSMessage_split_1+exampleWSMessage_split_2+exampleWSMessage_split_3+exampleWSMessage_split_4 ) ) == 0 );
-//  std::cout << "ok" <<std::endl;
-//  
-//  std::cout << "Case 10...testing....long fragmented packets" << std::endl;
-//  std::cout << "--testing (1/2) fragment of packet...";
-//  assert ( protocolTest->packetComplete ( exampleWSMessage_long_split_1 ) == 0 );
-//  std::cout << "ok" << std::endl;
-//
-//  std::cout << "Case 11...testing....long fragmented packets" << std::endl;
-//  std::cout << "--testing (2/2) fragment of packet...";
-//  assert ( protocolTest->packetComplete ( exampleWSMessage_long_split_1+exampleWSMessage_long_split_2 ) == 1 );
-//  std::cout << "ok" << std::endl;
-//
-//  std::cout << "Case 12...testing....long fragmented packets" << std::endl;
-//  std::cout << "--testing decoding of fragmented packet...";
-//  assert ( exampleWSMessage_long_split_payload.compare ( protocolTest->decode ( exampleWSMessage_long_split_1+exampleWSMessage_long_split_2 ) ) == 0 );
-//  std::cout << "ok" <<std::endl;
-//
-//  std::cout << "Case 13...testing....long fragmented incomplete packet" << std::endl;
-//  std::cout << "--testing (1/2) fragment of packet...";
-//  assert ( protocolTest->packetComplete ( exampleWSMessage_incomplete_split_1 ) == 0 );
-//  std::cout << "ok" << std::endl;
+    std::cout << "Case 5...testing....framented packets" << std::endl;
+    std::cout << "--testing (1/4) fragment of packet...";
+    assert ( protocolTest->packetComplete ( exampleWSMessage_split_1 ) == 0 );
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 6...testing....fragmented packets" << std::endl;
+    std::cout << "--testing (2/4) fragment of packet...";
+    assert ( protocolTest->packetComplete ( exampleWSMessage_split_1+exampleWSMessage_split_2 ) == 0 );
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 7...testing....fragmented packets" << std::endl;
+    std::cout << "--testing (3/4) fragment of packet...";
+    assert ( protocolTest->packetComplete ( exampleWSMessage_split_1+exampleWSMessage_split_2+exampleWSMessage_split_3 ) == 0 );
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 8...testing....fragmented packets" << std::endl;
+    std::cout << "--testing (4/4) fragment of packet...";
+    assert ( protocolTest->packetComplete ( exampleWSMessage_split_1+exampleWSMessage_split_2+exampleWSMessage_split_3+exampleWSMessage_split_4 ) == 1 );
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 9...testing....fragmented packets" << std::endl;
+    std::cout << "--testing decoding of fragmented packet...";
+    assert ( exampleWSMessage_split_payload.compare ( protocolTest->decode ( exampleWSMessage_split_1+exampleWSMessage_split_2+exampleWSMessage_split_3+exampleWSMessage_split_4 ) ) == 0 );
+    std::cout << "ok" <<std::endl;
+
+    std::cout << "Case 10...testing....long fragmented packets" << std::endl;
+    std::cout << "--testing (1/2) fragment of packet...";
+    assert ( protocolTest->packetComplete ( exampleWSMessage_long_split_1 ) == 0 );
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 11...testing....long fragmented packets" << std::endl;
+    std::cout << "--testing (2/2) fragment of packet...";
+    assert ( protocolTest->packetComplete ( exampleWSMessage_long_split_1+exampleWSMessage_long_split_2 ) == 1 );
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 12...testing....long fragmented packets" << std::endl;
+    std::cout << "--testing decoding of fragmented packet...";
+    assert ( exampleWSMessage_long_split_payload.compare ( protocolTest->decode ( exampleWSMessage_long_split_1+exampleWSMessage_long_split_2 ) ) == 0 );
+    std::cout << "ok" <<std::endl;
+
+    std::cout << "Case 13...testing....long fragmented incomplete packet" << std::endl;
+    std::cout << "--testing (1/2) fragment of packet...";
+    assert ( protocolTest->packetComplete ( exampleWSMessage_incomplete_split_1 ) == 0 );
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 14...testing....64-bit length round trip...";
+    string huge(70000, 'z');
+    encodedPayload = protocolTest->encode(huge);
+    assert((unsigned char) encodedPayload[1] == 127);
+    assert(encodedPayload.size() == huge.size() + 10);
+    assert(protocolTest->packetComplete(encodedPayload) == 1);
+    assert(protocolTest->decode(encodedPayload) == huge);
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 15...testing....partial headers are incomplete...";
+    assert(protocolTest->packetComplete(string("\x81", 1)) == 0);
+    assert(protocolTest->packetComplete(string("\x81\x7e\x01", 3)) == 0);
+    assert(protocolTest->packetComplete(encodedPayload.substr(0, 9)) == 0);
+    assert(protocolTest->packetComplete(string("\x81\x85\x37\xfa", 4)) == 0);
+    assert(protocolTest->packetComplete(encodedPayload.substr(0, encodedPayload.size() - 1)) == 0);
+    std::cout << "ok" << std::endl;
+
+    std::cout << "Case 16...testing....lone non-final fragment is incomplete...";
+    assert(protocolTest->packetRealLength(exampleWSMessage_split_1) == 0);
+    assert(protocolTest->packetRealLength(exampleWSMessage_split_1 + exampleWSMessage_split_4) == 7);
+    std::cout << "ok" << std::endl;
 
     return 0;
 }

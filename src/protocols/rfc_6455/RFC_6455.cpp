@@ -107,35 +107,25 @@ int RFC_6455::packetComplete(const std::string input) {
 */
 
 unsigned long RFC_6455::packetRealLength(const std::string input) {
-    if (input.empty()) return 0;
-    std::string tmp = input;
-    int foundEndPacket = 0;
     unsigned long sizeOfPacket = 0;
     //Using a loop instead of using recursion.
-    while (!tmp.empty() && !foundEndPacket) {
-        if (packetFragmented(tmp)) {
-            //Packet is a partial let's check to make sure all the packets are here before we allow decoding.
-            WSPacketLength pcktLen;
-            packetLength(tmp, &pcktLen);
-            sizeOfPacket += pcktLen.packetLen;
-            if (sizeOfPacket > input.size()) {
-                //Incomplete packet
-                return 0;
-            }
-            tmp = tmp.substr(pcktLen.packetLen, tmp.size());
-
-        } else {
-            WSPacketLength pcktLen;
-            packetLength(tmp, &pcktLen);
-            sizeOfPacket += pcktLen.packetLen;
-            if (sizeOfPacket > input.size()) {
-                //Incomplete packet
-                return 0;
-            }
-            foundEndPacket = 1;
+    while (sizeOfPacket < input.size()) {
+        std::string frame = input.substr(sizeOfPacket);
+        WSPacketLength pcktLen;
+        packetLength(frame, &pcktLen);
+        if (pcktLen.packetLen == 0 || pcktLen.packetLen > frame.size()) {
+            //Header or payload not fully received yet
+            return 0;
         }
+        sizeOfPacket += pcktLen.packetLen;
+        if (!packetFragmented(frame)) {
+            //FIN bit set: the message ends with this frame
+            return sizeOfPacket;
+        }
+        //Not final: the rest of the message must follow before we allow decoding.
     }
-    return sizeOfPacket;
+    //Ran out of input before the final fragment arrived
+    return 0;
 }
 
 
@@ -172,27 +162,39 @@ void RFC_6455::packetLength(const std::string input, WSPacketLength *pcktLen) {
  |                     Payload Data continued ...                |
  +---------------------------------------------------------------+
     */
-    const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
-    pcktLen->length = inputBytes[1] & 0x7F;
-
-    if (pcktLen->length == 126) {
-        //126 - 2 bytes
-        //std::cout<<"Ver: 126 Size"<<std::endl;
-        pcktLen->length = inputBytes[3] | inputBytes[2] << 8;
-        pcktLen->payloadOffset = 4;
-        pcktLen->packetLen = pcktLen->payloadOffset + (hasMask(input) ? 4 : 0) + pcktLen->length;
-    } else if (pcktLen->length == 127) {
-        //127 - 8 bytes
-        //NOT TESTED || Need a test packet.
-        //std::cout<<"Ver: 127 Size"<<std::endl;
-        pcktLen->length = inputBytes[2] << 24 | inputBytes[3] << 16 | inputBytes[4] << 8 | inputBytes[5];
-        pcktLen->payloadOffset = 6;
-        pcktLen->packetLen = pcktLen->payloadOffset + (hasMask(input) ? 4 : 0) + pcktLen->length;
-    } else {
-        //std::cout<<"Ver: 125 Size"<<std::endl;
-        pcktLen->payloadOffset = 2;
-        pcktLen->packetLen = pcktLen->payloadOffset + (hasMask(input) ? 4 : 0) + pcktLen->length;
+    // packetLen stays 0 until the whole header (including the mask) has
+    // arrived, so callers never read past the end of a partial frame.
+    if (input.size() < 2) {
+        return;
     }
+    const unsigned char *inputBytes = reinterpret_cast<const unsigned char *>(input.c_str());
+    unsigned long length = inputBytes[1] & 0x7F;
+    unsigned payloadOffset = 2;
+
+    if (length == 126) {
+        //126 - 16-bit length in bytes 2-3
+        if (input.size() < 4) return;
+        length = static_cast<unsigned long>(inputBytes[2]) << 8 | inputBytes[3];
+        payloadOffset = 4;
+    } else if (length == 127) {
+        //127 - 64-bit length in bytes 2-9 (most significant bit must be 0)
+        if (input.size() < 10) return;
+        length = 0;
+        for (int i = 2; i < 10; ++i) {
+            length = length << 8 | inputBytes[i];
+        }
+        // Reject lengths that could overflow the frame size below.
+        if (length > (1UL << 62)) return;
+        payloadOffset = 10;
+    }
+
+    unsigned maskBytes = hasMask(input) ? 4 : 0;
+    if (input.size() < payloadOffset + maskBytes) {
+        return;
+    }
+    pcktLen->length = length;
+    pcktLen->payloadOffset = payloadOffset;
+    pcktLen->packetLen = payloadOffset + maskBytes + length;
 }
 
 std::string RFC_6455::decode(const std::string input) {
@@ -262,19 +264,23 @@ std::string RFC_6455::decode(const std::string input) {
 std::string RFC_6455::encode(const std::string input) {
     std::string encodedInput;
 
-    int len = input.length();
-    //std::cout<<"len: "<< len << std::endl;
+    unsigned long len = input.length();
 
-    encodedInput += "\x81";
+    // FIN + text frame; server frames are never masked.
+    encodedInput += static_cast<char>(0x81);
 
     if (len <= 125) {
-        encodedInput += (char) (len);
+        encodedInput += static_cast<char>(len);
     } else if (len <= 65535) {
-        encodedInput += "\x7E";
-        encodedInput += (char) (len >> 8);
-        encodedInput += (char) (len);
+        encodedInput += static_cast<char>(126);
+        encodedInput += static_cast<char>(len >> 8);
+        encodedInput += static_cast<char>(len);
     } else {
-        //NEEDS TO BE EXTENDED for largest possibility
+        // 64-bit big-endian length
+        encodedInput += static_cast<char>(127);
+        for (int shift = 56; shift >= 0; shift -= 8) {
+            encodedInput += static_cast<char>(len >> shift);
+        }
     }
 
     encodedInput += input;
