@@ -8,7 +8,6 @@ bool DatabaseChannelSource::loadAll(std::vector<ChannelRecord> &records) {
     if (!db.query("select id, name, channel, script from apps")) {
         return false;
     }
-
     while (db.hasNext()) {
         std::vector<std::string> row = db.next();
         if (row.size() < 4) {
