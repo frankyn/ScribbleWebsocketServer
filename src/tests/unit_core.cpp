@@ -18,12 +18,12 @@
 
 #include "../ChannelInterfaces.h"
 #include "../ChannelRegistry.h"
+#include "../ChannelSelector.h"
 #include "../ChannelSynchronizer.h"
 #include "../Connection.h"
 #include "../ConnectionQueue.h"
 #include "../Console.h"
 #include "../protocols/rfc_6455/RFC_6455.h"
-#include "../common/Logger.h"
 
 // ---- Fakes ---------------------------------------------------------------
 
@@ -101,7 +101,34 @@ public:
     bool available;
 };
 
+class FakeDirectory : public ChannelDirectory {
+public:
+    FakeDirectory() : accept(true) {}
+
+    ~FakeDirectory() {
+        for (size_t i = 0; i < routed.size(); ++i) {
+            delete routed[i].second;
+        }
+    }
+
+    bool route(const std::string &channel, Connection *connection) {
+        if (!accept) {
+            return false;
+        }
+        routed.push_back(std::make_pair(channel, connection));
+        return true;
+    }
+
+    bool accept;
+    std::vector<std::pair<std::string, Connection *> > routed;
+};
+
 // ---- Helpers -------------------------------------------------------------
+
+static const std::string HANDSHAKE =
+        "GET /chat HTTP/1.1\r\nHost: server.example.com\r\nUpgrade: websocket\r\n"
+        "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "Origin: http://example.com\r\nSec-WebSocket-Version: 13\r\n\r\n";
 
 static std::string readAll(int fd) {
     char buffer[1024];
@@ -254,6 +281,55 @@ void synchronizerHonoursInterval() {
     assert(factory.created.size() == 2);
 }
 
+void selectorRoutesAfterHandshake() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory);
+
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+
+    assert(directory.routed.size() == 1);
+    assert(directory.routed[0].first == "chat");
+    std::string response = readAll(fds[1]);
+    assert(response.find("HTTP/1.1 101 Switching Protocols") == 0);
+    assert(response.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
+    ::close(fds[1]);
+}
+
+void selectorClosesUnroutableConnections() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    directory.accept = false;
+    ChannelSelector selector(queue, protocols, directory);
+
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+
+    assert(directory.routed.empty());
+    readAll(fds[1]);  // handshake response
+    char byte;
+    assert(::recv(fds[1], &byte, 1, 0) == 0);  // peer closed
+    ::close(fds[1]);
+}
+
+void selectorThreadStopsPromptly() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector *selector = new ChannelSelector(queue, protocols, directory);
+    selector->Start();
+    delete selector;  // must not hang waiting for a connection
+}
+
 void consoleRunsRegisteredCommands() {
     std::istringstream in("connected bogus help quit connected");
     std::ostringstream out;
@@ -295,6 +371,9 @@ int main() {
     RUN(registryRoutesToKnownChannelsOnly);
     RUN(synchronizerStartsNewChannelsAndQueuesScriptUpdates);
     RUN(synchronizerHonoursInterval);
+    RUN(selectorRoutesAfterHandshake);
+    RUN(selectorClosesUnroutableConnections);
+    RUN(selectorThreadStopsPromptly);
     RUN(consoleRunsRegisteredCommands);
 
     Logger::Instance()->setSink(NULL);

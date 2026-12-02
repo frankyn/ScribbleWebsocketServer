@@ -1,40 +1,61 @@
 #include <iostream>
 #include <string>
+#include <vector>
 #include "./common/Logger.h"
-#include "./ListenerClass.h"
+#include "./mysql/MySQL.h"
+#include "./protocols/rfc_6455/RFC_6455.h"
+#include "ChannelLuaBindings.h"
+#include "ChannelRegistry.h"
+#include "ChannelSynchronizer.h"
+#include "Console.h"
+#include "DatabaseChannelSource.h"
+#include "Server.h"
+#include "ServerConfig.h"
 
+/*
+    Composition root: the only place that picks concrete implementations
+    (MySQL, Lua, RFC 6455) and wires them together.
+*/
 int main(int argc, char **args) {
-    ListenerClass listener;
-    std::string console_input;
-
-    // Accept console input
-    while (console_input.compare("quit") != 0) {
-        std::cout << "Console: ";
-        std::cin >> console_input;
-
-        if (console_input.compare("connected") == 0) {
-            std::cout << "Connected: " << listener.usersConnected() << std::endl;
-        } else if (console_input.compare("channels") == 0) {
-            std::cout << "Available Channels:\n"
-                      << listener.availableChannels() << std::endl;
-        } else if (console_input.compare("help") == 0) {
-            std::cout << "Commands:\n"
-                      << "help - list of commands\n"
-                      << "connected - connected user count\n"
-                      << "channels - list of channels\n"
-                      << "quit - exit program\n" << std::endl;
-        } else if (console_input.compare("quit") != 0) {
-            std::cout << "'" << console_input
-                      << "' not a valid command. For list of commands type in 'help'"
-                      << std::endl;
-        }
+    ServerConfig config;
+    if (!loadServerConfig("config/config.lua", config)) {
+        std::cerr << "Scribble: invalid or missing config/config.lua" << std::endl;
+        return 1;
     }
+
+    MySQL database;
+    if (!database.connect(config.dbHost, config.dbUsername,
+                          config.dbPassword, config.dbDatabase)) {
+        std::cerr << "Scribble: unable to connect to the database" << std::endl;
+        return 1;
+    }
+
+    DatabaseChannelSource channelSource(database);
+    LuaChannelFactory channelFactory(std::vector<std::string>(1, "lualibs/json.lua"));
+    ChannelRegistry registry;
+    ChannelSynchronizer synchronizer(channelSource, channelFactory, registry,
+                                     config.scriptUpdateDelay);
+    RFC_6455_Factory protocols;
+
+    Server server(config, registry, synchronizer, protocols);
+    if (!server.start()) {
+        std::cerr << "Scribble: unable to start the server" << std::endl;
+        return 1;
+    }
+
+    ServerStatus &status = server;
+    Console console(std::cin, std::cout);
+    console.addCommand("connected", "connected user count", [&status](std::ostream &out) {
+        out << "Connected: " << status.usersConnected() << std::endl;
+    });
+    console.addCommand("channels", "list of channels", [&status](std::ostream &out) {
+        out << "Available Channels:\n" << status.availableChannels() << std::endl;
+    });
+    console.run();
 
     // Shutdown Listening server
     std::cout << "Scribble is shutting down." << std::endl;
-    listener.setStatus(0);
-
+    server.stop();
 
     return 0;
 }
-
