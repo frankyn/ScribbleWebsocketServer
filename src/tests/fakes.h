@@ -29,8 +29,8 @@ public:
 
 class FakeChannel : public ManagedChannel {
 public:
-    explicit FakeChannel(ChannelRecord record)
-            : record(std::move(record)) {}
+    explicit FakeChannel(ChannelRecord channelRecord)
+            : record(std::move(channelRecord)) {}
 
     std::string getName() override { return record.name; }
 

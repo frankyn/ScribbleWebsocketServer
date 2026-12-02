@@ -36,7 +36,7 @@ private:
 */
 class LuaChannelFactory : public ChannelFactory {
 public:
-    explicit LuaChannelFactory(const std::vector<std::string> &libraries);
+    explicit LuaChannelFactory(const std::vector<std::string> &libraryPaths);
     std::unique_ptr<ManagedChannel> create(const ChannelRecord &record) override;
 
 private:

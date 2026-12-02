@@ -41,16 +41,16 @@ int RFC_6455::handshake(const std::string &input, WSAttributes *response) {
     unsigned char longDigest[20];
     SHA1 sha1;
     sha1.Reset();
-    sha1.Input(inputKey.c_str(), inputKey.length());
+    sha1.Input(inputKey.c_str(), static_cast<unsigned>(inputKey.length()));  // a short header value
     if (!sha1.Result(digest)) {
         std::cout << "Sha1: Error ocurred creating the digest" << std::endl;
         return -1;
     }
     for (int i = 0, j = 0; i < 5; i++) {
-        longDigest[j++] = (digest[i] & 0xFF000000) >> 24;
-        longDigest[j++] = (digest[i] & 0x00FF0000) >> 16;
-        longDigest[j++] = (digest[i] & 0x0000FF00) >> 8;
-        longDigest[j++] = (digest[i] & 0xFF);
+        longDigest[j++] = static_cast<unsigned char>(digest[i] >> 24);
+        longDigest[j++] = static_cast<unsigned char>(digest[i] >> 16);
+        longDigest[j++] = static_cast<unsigned char>(digest[i] >> 8);
+        longDigest[j++] = static_cast<unsigned char>(digest[i]);
     }
     response->response = handshake;
     response->response += base64_encode(longDigest, 20);

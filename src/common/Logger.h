@@ -23,7 +23,7 @@ public:
 // Appends each line to a file (default: logs/logger.txt).
 class FileLogSink : public LogSink {
 public:
-    explicit FileLogSink(std::string path = "logs/logger.txt");
+    explicit FileLogSink(std::string filePath = "logs/logger.txt");
     void write(const LogString &line) override;
 
 private:

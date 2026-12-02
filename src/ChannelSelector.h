@@ -24,9 +24,9 @@ public:
     // A client that has not sent a complete opening request within
     // `handshakeTimeout` is disconnected, so idle sockets cannot tie up
     // the selector threads.
-    ChannelSelector(ConnectionQueue &queue, WSProtocolFactory &protocols,
-                    ChannelDirectory &channels,
-                    std::chrono::milliseconds handshakeTimeout = std::chrono::seconds(10));
+    ChannelSelector(ConnectionQueue &connectionQueue, WSProtocolFactory &protocolFactory,
+                    ChannelDirectory &directory,
+                    std::chrono::milliseconds timeout = std::chrono::seconds(10));
 
     ~ChannelSelector() override;
 

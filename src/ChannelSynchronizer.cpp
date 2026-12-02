@@ -4,12 +4,12 @@
 
 namespace scribble {
 
-ChannelSynchronizer::ChannelSynchronizer(ChannelSource &source,
-                                         ChannelFactory &factory,
-                                         ChannelRegistry &registry,
-                                         std::chrono::seconds interval)
-        : source(source), factory(factory), registry(registry),
-          interval(interval) {
+ChannelSynchronizer::ChannelSynchronizer(ChannelSource &channelSource,
+                                         ChannelFactory &channelFactory,
+                                         ChannelRegistry &channelRegistry,
+                                         std::chrono::seconds syncInterval)
+        : source(channelSource), factory(channelFactory), registry(channelRegistry),
+          interval(syncInterval) {
 }
 
 bool ChannelSynchronizer::syncIfDue(Clock::time_point now) {

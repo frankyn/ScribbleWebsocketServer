@@ -4,7 +4,7 @@
 
 namespace scribble {
 
-DatabaseChannelSource::DatabaseChannelSource(Database &db) : db(db) {
+DatabaseChannelSource::DatabaseChannelSource(Database &database) : db(database) {
 }
 
 bool DatabaseChannelSource::loadAll(std::vector<ChannelRecord> &records) {

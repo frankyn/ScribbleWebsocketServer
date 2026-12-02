@@ -16,7 +16,7 @@ bool loadServerConfig(const std::string &path, ServerConfig &config) {
     config.dbPassword = lua.getTableValue_str("db_password");
     config.dbDatabase = lua.getTableValue_str("db_database");
     return config.connectionQueue >= 0 && config.channelSelectors > 0 &&
-           config.scriptUpdateDelay >= 0 && config.port > 0;
+           config.scriptUpdateDelay >= 0 && config.port > 0 && config.port <= 65535;
 }
 
 }  // namespace scribble

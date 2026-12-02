@@ -17,7 +17,7 @@ namespace scribble {
 class Console {
 public:
     using Handler = std::function<void (std::ostream &)>;
-    Console(std::istream &in, std::ostream &out);
+    Console(std::istream &input, std::ostream &output);
     void addCommand(const std::string &name, const std::string &description,
                     Handler handler);
 

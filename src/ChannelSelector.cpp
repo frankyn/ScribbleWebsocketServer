@@ -15,12 +15,12 @@ static const size_t MAX_HANDSHAKE_BYTES = 8192;
 static const std::string NOT_FOUND_RESPONSE =
         "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 
-ChannelSelector::ChannelSelector(ConnectionQueue &queue,
-                                 WSProtocolFactory &protocols,
-                                 ChannelDirectory &channels,
-                                 std::chrono::milliseconds handshakeTimeout)
-        : queue(queue), protocols(protocols), channels(channels),
-          handshakeTimeout(handshakeTimeout) {
+ChannelSelector::ChannelSelector(ConnectionQueue &connectionQueue,
+                                 WSProtocolFactory &protocolFactory,
+                                 ChannelDirectory &directory,
+                                 std::chrono::milliseconds timeout)
+        : queue(connectionQueue), protocols(protocolFactory), channels(directory),
+          handshakeTimeout(timeout) {
 }
 
 namespace {
@@ -40,7 +40,7 @@ std::string readHandshake(Connection &connection) {
         if (bytes <= 0) {
             return {};  // closed, error, or receive timeout
         }
-        request.append(buffer, bytes);
+        request.append(buffer, static_cast<size_t>(bytes));
     }
     return request;
 }
