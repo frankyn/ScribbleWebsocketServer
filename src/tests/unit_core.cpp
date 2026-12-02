@@ -533,6 +533,93 @@ void synchronizerSkipsChannelsThatFailToCreate() {
     CHECK(registry.size() == 0);
 }
 
+void synchronizerSkipsChannelsThatFailToStart() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    factory.failStart = true;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "broken script");
+
+    bool synced = sync.sync();
+
+    CHECK(synced);
+    CHECK(registry.size() == 0);
+}
+
+void synchronizerSurvivesChannelsThatThrowOnStart() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    factory.throwOnStart = true;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+
+    bool synced = sync.sync();  // must not throw
+
+    CHECK(synced);
+    CHECK(registry.size() == 0);
+}
+
+void synchronizerRetriesChannelsThatFailedToStart() {
+    FakeChannelSource source;
+    FakeChannelFactory factory;
+    factory.failStart = true;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+    sync.sync();
+    factory.failStart = false;
+
+    sync.sync();
+
+    CHECK(registry.exists("chat"));
+}
+
+void channelDoesNotStartWhenScriptFailsToLoad() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    script->failLoads = true;
+    ChannelRecord record = {1, "Chat", "chat", "broken"};
+    Channel channel(record, std::move(owned));
+
+    bool started = channel.start();
+
+    CHECK(!started);
+    CHECK(!channel.IsRunning());
+    CHECK(script->count("init") == 0);
+}
+
+void channelKeepsOldScriptWhenReloadFails() {
+    auto owned = std::make_unique<RecordingScript>();
+    RecordingScript *script = owned.get();  // owned by the channel
+    ChannelRecord record = {1, "Chat", "chat", "good"};
+    Channel channel(record, std::move(owned));
+    channel.start();
+    channel.updateScript("broken");
+    script->failLoads = true;
+
+    channel.doBeat();
+
+    // currentScript() reports the broken script, so the synchronizer does
+    // not queue it again; the old handlers keep running.
+    CHECK(channel.currentScript() == "broken");
+    CHECK(script->count("onBeat") == 1);
+    channel.stop();
+}
+
+void channelReloadsScriptOnBeat() {
+    ChannelRecord record = {1, "Chat", "chat", "v1"};
+    Channel channel(record, std::make_unique<RecordingScript>());
+    channel.start();
+    channel.updateScript("v2");
+
+    channel.doBeat();
+
+    CHECK(channel.currentScript() == "v2");
+    channel.stop();
+}
+
 void selectorRoutesConnectionToRequestedChannel() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
@@ -942,6 +1029,12 @@ int main() {
     RUN(synchronizerSkipsSyncBeforeIntervalElapses);
     RUN(synchronizerSyncsAfterIntervalElapses);
     RUN(synchronizerSkipsChannelsThatFailToCreate);
+    RUN(synchronizerSkipsChannelsThatFailToStart);
+    RUN(synchronizerSurvivesChannelsThatThrowOnStart);
+    RUN(synchronizerRetriesChannelsThatFailedToStart);
+    RUN(channelDoesNotStartWhenScriptFailsToLoad);
+    RUN(channelKeepsOldScriptWhenReloadFails);
+    RUN(channelReloadsScriptOnBeat);
     RUN(selectorRoutesConnectionToRequestedChannel);
     RUN(selectorAnswersHandshakeWithSwitchingProtocols);
     RUN(selectorAnswersUnknownChannelWith404);

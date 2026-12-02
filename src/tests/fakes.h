@@ -9,6 +9,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,7 +45,13 @@ public:
 
     int usersConnected() override { return static_cast<int>(connections.size()); }
 
-    void start() override { started = true; }
+    bool start() override {
+        if (throwOnStart) {
+            throw std::runtime_error("start failed");
+        }
+        started = true;
+        return !failStart;
+    }
 
     void stop() override { stopped = true; }
 
@@ -52,6 +59,8 @@ public:
     std::string pendingScript;
     std::vector<std::unique_ptr<Connection>> connections;
     bool started{false}, stopped{false};
+    // Set by FakeChannelFactory from its own flags.
+    bool failStart{false}, throwOnStart{false};
     int beats{0};
 };
 
@@ -59,7 +68,10 @@ class FakeChannelFactory : public ChannelFactory {
 public:
     std::unique_ptr<ManagedChannel> create(const ChannelRecord &record) override;
 
-    std::vector<FakeChannel *> created;  // owned by the registry
+    std::vector<FakeChannel *> created;  // owned by the registry (if started)
+
+    // Channels created from now on fail to start / throw from start().
+    bool failStart{false}, throwOnStart{false};
 };
 
 // Fails every create(), like a channel whose resources can't be set up.
@@ -120,7 +132,10 @@ private:
 // channel thread and read from the test thread, so it locks.
 class RecordingScript : public ScriptEngine {
 public:
-    int loadText(const std::string &) override { return 0; }
+    // Fails every load while `failLoads` is set.
+    int loadText(const std::string &) override { return failLoads ? 1 : 0; }
+
+    std::atomic<bool> failLoads{false};
 
     void call(const std::string &function) override { call(function, SLArg()); }
 

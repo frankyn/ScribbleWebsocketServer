@@ -47,7 +47,7 @@ public:
     void addConnection(std::unique_ptr<Connection> connection) override;
     void doBeat() override;
     int usersConnected() override;
-    void start() override;
+    bool start() override;
     void stop() override;
 
     // ChannelActions
@@ -76,6 +76,9 @@ private:
     std::string name;
     std::string channelDBKey;
     std::string scriptFile, scriptUpdate;
+    // The last script that failed to load, so the same broken script is
+    // not queued and retried on every sync.
+    std::string failedScript;
     unsigned maxConnections;
     // A client whose unfinished message grows past this is disconnected.
     static constexpr size_t maxBufferedBytes = size_t{16} * 1024 * 1024;

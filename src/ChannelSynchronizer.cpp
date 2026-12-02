@@ -38,14 +38,19 @@ bool ChannelSynchronizer::sync() {
             }
             continue;
         }
+        // A channel that cannot be created or started is skipped and tried
+        // again on the next sync; it must not stop the others.
         std::unique_ptr<ManagedChannel> channel;
         try {
             channel = factory.create(record);
+            if (!channel->start()) {
+                Log("Listener: unable to start channel " + record.channel);
+                continue;
+            }
         } catch (const std::exception &e) {
             Log("Listener: unable to create channel " + record.channel + ": " + e.what());
             continue;
         }
-        channel->start();
         registry.add(record.channel, std::move(channel));
     }
     return true;

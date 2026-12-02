@@ -27,5 +27,12 @@ int main() {
     // have to create a new ScriptLoader
     scriptLoader.load("test2.lua");
     scriptLoader.call("check");
+    // Failures are reported to the caller.
+    if (scriptLoader.loadText("x = ") == 0 || scriptLoader.loadText("error('boom')") == 0 ||
+        scriptLoader.loadText("y = 1") != 0) {
+        std::cout << "FAIL loadText did not report errors" << std::endl;
+        return 1;
+    }
+    std::cout << "PASS loadText reports errors" << std::endl;
     return 0;
 };
