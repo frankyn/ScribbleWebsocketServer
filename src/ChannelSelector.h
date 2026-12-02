@@ -19,7 +19,7 @@
 
 class ChannelSelector : public ThreadClass {
 public:
-    ChannelSelector(ConnectionsWaiting *, std::map<std::string, Channel *> *);
+    ChannelSelector(ConnectionsWaiting *, std::map<std::string, ManagedChannel *> *);
 
     ~ChannelSelector();
 
@@ -31,7 +31,7 @@ public:
 
 private:
     int status;
-    std::map<std::string, Channel *> *channels;
+    std::map<std::string, ManagedChannel *> *channels;
     ConnectionsWaiting *connectionsWaiting;
 };
 

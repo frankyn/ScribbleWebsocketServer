@@ -11,6 +11,7 @@
 #include "./ConnectionsWaiting.h"
 #include "./ChannelSelector.h"
 #include "./Channel.h"
+#include "./ChannelLuaBindings.h"
 #include "./scriptloader/ScriptLoader.h"
 
 #ifndef LISTENER_HEADER
@@ -39,12 +40,16 @@ private:
 
     void doBeat();
 
+    // Temporary adapter until Server replaces ListenerClass.
+    void addChannel(const std::vector<std::string> &row);
+
     int incomingFD, maxSelectors, status, queue, port;
 
     int elapseUpdateCheck;
     time_t lastUpdateCheck;
 
-    std::map<std::string, Channel *> channels; //Only one channel for now
+    LuaChannelFactory channelFactory;
+    std::map<std::string, ManagedChannel *> channels; //Only one channel for now
     ConnectionsWaiting connectionsWaiting;
     ChannelSelector **chselect;
 

@@ -3,7 +3,8 @@
 #include "ListenerClass.h"
 #include "./common/Logger.h"
 
-ListenerClass::ListenerClass() {
+ListenerClass::ListenerClass()
+        : channelFactory(std::vector<std::string>(1, "lualibs/json.lua")) {
     config.load("config/config.lua");
 
     // Load in config file values
@@ -32,9 +33,9 @@ ListenerClass::~ListenerClass() {
     }
 
 
-    std::map<std::string, Channel *>::iterator it = channels.begin();
+    std::map<std::string, ManagedChannel *>::iterator it = channels.begin();
     for (; it != channels.end(); ++it) {
-        it->second->Wait();
+        delete it->second;  // stops and joins the channel thread
     }
     channels.clear();
 }
@@ -44,10 +45,12 @@ void ListenerClass::setStatus(int s) {
         chselect[i]->setStatus(s);
     }
 
-    std::map<std::string, Channel *>::iterator it = channels.begin();
+    std::map<std::string, ManagedChannel *>::iterator it = channels.begin();
 
     for (; it != channels.end(); ++it) {
-        it->second->setStatus(s);
+        if (s == 0) {
+            it->second->stop();
+        }
     }
 
     status = s;
@@ -71,11 +74,7 @@ void ListenerClass::Setup() {
 
 
     while (appDB.hasNext()) {
-        std::vector <std::string> l = appDB.next();
-        channels.insert(channels.begin(),
-                        std::pair<std::string, Channel *>(l[2],
-                                                          new Channel(atoi(l[0].c_str()),
-                                                                      l[2], l[1], l[3])));
+        addChannel(appDB.next());
     }
 
     chselect = (ChannelSelector **) malloc(sizeof(ChannelSelector *) *
@@ -110,8 +109,17 @@ void ListenerClass::Execute(void *arg) {
     }
 }
 
+// Temporary adapter: builds the new Channel from an `apps` row
+// (id, name, channel, script) until Server and ChannelSynchronizer take over.
+void ListenerClass::addChannel(const std::vector<std::string> &row) {
+    ChannelRecord record = {atoi(row[0].c_str()), row[1], row[2], row[3]};
+    ManagedChannel *channel = channelFactory.create(record);
+    channel->start();
+    channels.insert(std::make_pair(record.channel, channel));
+}
+
 void ListenerClass::doBeat() {
-    std::map<std::string, Channel *>::iterator it = channels.begin();
+    std::map<std::string, ManagedChannel *>::iterator it = channels.begin();
     for (; it != channels.end(); ++it) {
         it->second->doBeat();
     }
@@ -127,17 +135,14 @@ int ListenerClass::checkForUpdates() {
 
         while (appDB.hasNext()) {
             std::vector <std::string> l = appDB.next();
-            std::map<std::string, Channel *>::iterator it;
+            std::map<std::string, ManagedChannel *>::iterator it;
             if ((it = channels.find(l[2])) != channels.end()) {
                 if (it->second->currentScript().compare(l[3]) != 0) {
                     Log("Listener: Update was found for " + l[2]);
                     it->second->updateScript(l[3]);
                 }
             } else {
-                channels.insert(channels.begin(),
-                                std::pair<std::string, Channel *>(l[2],
-                                                                  new Channel(atoi(l[0].c_str()),
-                                                                              l[2], l[1], l[3])));
+                addChannel(l);
             }
         }
     }
@@ -146,7 +151,7 @@ int ListenerClass::checkForUpdates() {
 
 std::string ListenerClass::availableChannels() {
     std::string ret = "";
-    std::map<std::string, Channel *>::iterator it = channels.begin();
+    std::map<std::string, ManagedChannel *>::iterator it = channels.begin();
     for (; it != channels.end(); ++it) {
         ret += it->second->getName() + "\n";
     }
@@ -155,7 +160,7 @@ std::string ListenerClass::availableChannels() {
 
 int ListenerClass::usersConnected() {
     int users = 0;
-    std::map<std::string, Channel *>::iterator it = channels.begin();
+    std::map<std::string, ManagedChannel *>::iterator it = channels.begin();
     for (; it != channels.end(); ++it) {
         users += it->second->usersConnected();
     }

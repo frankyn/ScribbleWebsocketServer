@@ -1,19 +1,11 @@
-#include <iostream>
-#include <string>
-#include <cstring>
-#include <cstdlib>
 #include <map>
-#include <sstream>
+#include <mutex>
+#include <string>
+#include <vector>
 #include <sys/epoll.h>
 #include "./common/ThreadClass.h"
-#include "./common/SemaphoreClass.h"
-#include "./common/SocketClass.h"
-#include "./common/Logger.h"
-#include "./protocols/WSProtocol.h"
-#include "./protocols/rfc_6455/RFC_6455.h"
-#include "./scriptloader/ScriptLoader.h"
-#include "./mysql/MySQL.h"
-//#include "./mongodb/DBMongo.h"
+#include "./scriptloader/ScriptEngine.h"
+#include "ChannelInterfaces.h"
 #include "Connection.h"
 
 #ifndef CHANNEL_HEADER
@@ -21,102 +13,90 @@
 /*
 
 Channel:
-	Holds many connections
-	Loads in LUA Script which handles interaction between clients
-	Loads in MongoDB connection to save channel only data
-	
+	Holds many connections, reads their messages on its own thread and passes
+	channel events to a script (init, onConnect, onMessage, onDisconnect,
+	onBeat). The script can act on the channel through ChannelActions.
+
+	The script engine is injected, so Channel does not depend on Lua.
+
+Thread safety:
+	addConnection() is called from selector threads, doBeat()/updateScript()
+	from the listener thread, and message handling runs on the channel's own
+	thread. All of them take stateLock, so the script and the connection map
+	are used by one thread at a time.
+
 Todo:
-	Add in MongoDB Wrapper ( MongoDB )
 	Add in the ability to check to see if settings were updated for channel.
 */
-struct AppDB {
-    int auth;
-    std::string host;
-    std::string dbname;
-    std::string username;
-    std::string password;
-};
-typedef struct AppDB AppDB;
-
-class Channel : public ThreadClass {
+class Channel : public ThreadClass, public ManagedChannel, public ChannelActions {
 public:
-    Channel(int, std::string, std::string, std::string);
+    // Takes ownership of `script`.
+    Channel(const ChannelRecord &record, ScriptEngine *script,
+            unsigned maxConnections = 1000);
 
     ~Channel();
 
-
-    //User limit reached
-    void limitReached(Connection *);
-
-    void setStatus(int);
-
-    //Adding clients
-    void addConnection(Connection *);
-
-    void removeConnection(std::string);
-
-    //Events
-    void doBeat();
-
-    //Handling Data
-    void handleConnectionBuffers();
-
-    //Writing methods
-    int sendTo(std::string, std::string);
-
-    int broadcast(std::string, std::string);
-
-    //Get DB Handle
-    MySQL *getDB();
-
-    //Channel Information
-    int usersConnected();
-
+    // ManagedChannel
     std::string getName();
 
+    std::string currentScript();
+
+    void updateScript(const std::string &script);
+
+    void addConnection(Connection *);
+
+    void doBeat();
+
+    int usersConnected();
+
+    void start();
+
+    void stop();
+
+    // ChannelActions
+    int broadcast(const std::string &fromID, const std::string &message);
+
+    int sendTo(const std::string &connectionID, const std::string &message);
+
+    void disconnect(const std::string &connectionID);
+
+    // Channel information
     std::string getDBKey();
 
     int getID();
 
-    /*LUA Module Interaction*/
-    std::string currentScript();
-
-    int updateScript(std::string);
-
-    /*Channel LUA API Callback*/
-    static int luaBroadcast(lua_State *);
-
-    static int luaDisconnectUser(lua_State *);
-
-    static int luaSendTo(lua_State *);
-
-    /*Logger LUA API Callback*/
-    static int luaLog(lua_State *);
-
-    /*DB LUA API Callback*/
-    static int luaStore(lua_State *);
-
-    static int luaGet(lua_State *);
-
 private:
-    int channelID;
-    int eventsOccuring, eventFD, incomingFD, status;
-    unsigned maxConnections;
-    epoll_event ev, *eventsList;
-    ScriptLoader logicModule;
-
-    std::string name;
-    std::string channelDBKey;
-    std::string scriptFile, scriptUpdate;
-    SemClass sc;
-    MySQL appDatabase;
-
-    std::map<std::string, Connection *> connections;
-
-    //Thread Polymorphism
+    // Thread Polymorphism
     void Setup();
 
     void Execute(void *);
+
+    void readFrom(Connection *);
+
+    void dispatchMessages(Connection *);
+
+    void removeConnection(const std::string &connectionID);
+
+    void processPendingRemovals();
+
+    void rejectConnection(Connection *);
+
+    int channelID;
+    std::string name;
+    std::string channelDBKey;
+    std::string scriptFile, scriptUpdate;
+    unsigned maxConnections;
+
+    int eventFD;
+    std::vector<epoll_event> eventsList;
+
+    ScriptEngine *logicModule;
+
+    std::recursive_mutex stateLock;
+    std::map<std::string, Connection *> connections;
+    // Disconnects requested by scripts or detected on read. Applied by the
+    // channel thread after each batch of events, never mid-iteration.
+    std::vector<std::string> pendingRemovals;
 };
 
 #endif

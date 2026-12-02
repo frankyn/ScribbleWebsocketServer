@@ -103,6 +103,12 @@ public:
 
 // ---- Helpers -------------------------------------------------------------
 
+static std::string readAll(int fd) {
+    char buffer[1024];
+    int n = ::recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
+    return n > 0 ? std::string(buffer, n) : std::string();
+}
+
 #define RUN(test) do { test(); std::cout << "PASS " #test << std::endl; } while (0)
 
 // ---- Tests ---------------------------------------------------------------
@@ -125,6 +131,56 @@ void connectionQueueWakesWaitingConsumer() {
     queue.push(42);
     consumer.join();
     assert(received == 42);
+}
+
+void connectionBuffersPartialMessages() {
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+
+    std::string message;
+    connection.appendIncoming("\x81\x05Hel");  // frame cut short
+    assert(!connection.nextMessage(message));
+
+    connection.appendIncoming("lo");
+    assert(connection.nextMessage(message));
+    assert(message == "Hello");
+    assert(!connection.nextMessage(message));
+
+    // Fragments ending in a final frame decode as one message.
+    connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 13));
+    assert(connection.nextMessage(message) && message == "Hello");
+
+    // Two complete messages in one read are both delivered.
+    connection.appendIncoming(std::string("\x81\x02hi\x81\x03you", 9));
+    assert(connection.nextMessage(message) && message == "hi");
+    assert(connection.nextMessage(message) && message == "you");
+
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionSendMessageEncodes() {
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    Connection connection(fds[0], new RFC_6455());
+
+    connection.sendMessage("Hello");
+    assert(readAll(fds[1]) == "\x81\x05Hello");
+
+    connection.close();
+    ::close(fds[1]);
+}
+
+void connectionCloseIsIdempotent() {
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    {
+        Connection connection(fds[0], new RFC_6455());
+        connection.close();
+        // The destructor must not close fds[0] again (it may be reused).
+    }
+    ::close(fds[1]);
 }
 
 void registryRoutesToKnownChannelsOnly() {
@@ -233,6 +289,9 @@ int main() {
     Logger::Instance()->setSink(&quiet);
     RUN(connectionQueueHandsOffInOrder);
     RUN(connectionQueueWakesWaitingConsumer);
+    RUN(connectionBuffersPartialMessages);
+    RUN(connectionSendMessageEncodes);
+    RUN(connectionCloseIsIdempotent);
     RUN(registryRoutesToKnownChannelsOnly);
     RUN(synchronizerStartsNewChannelsAndQueuesScriptUpdates);
     RUN(synchronizerHonoursInterval);

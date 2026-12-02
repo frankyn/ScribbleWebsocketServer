@@ -1,6 +1,6 @@
 #include "ChannelSelector.h"
 
-ChannelSelector::ChannelSelector(ConnectionsWaiting *waiting, std::map<std::string, Channel *> *masterChannelList) {
+ChannelSelector::ChannelSelector(ConnectionsWaiting *waiting, std::map<std::string, ManagedChannel *> *masterChannelList) {
     connectionsWaiting = waiting;
     channels = masterChannelList;
     status = 1;
