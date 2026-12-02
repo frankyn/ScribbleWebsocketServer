@@ -14,24 +14,17 @@
 class Connection {
 public:
     Connection(int, WSProtocol *);
-
     ~Connection();
-
     int getSocket();
-
     std::string getSocket_str();
-
     std::string getID();
-
     int recv(void *buffer, size_t len);
-
     int send(const void *buffer, size_t len);
 
     // Encode a message with this connection's protocol and send it.
     int sendMessage(const std::string &message);
 
     int close();
-
     int handshake(std::string, WSAttributes *);
 
     // Add bytes read from the socket to the incoming buffer.
@@ -44,14 +37,11 @@ public:
 
 private:
     Connection(const Connection &);
-
     Connection &operator=(const Connection &);
-
     static std::string generateID(int len);
 
     std::string uniqueID;
     std::string buffer;
-
     TCPClient socket;
     WSProtocol *protocol;
 };

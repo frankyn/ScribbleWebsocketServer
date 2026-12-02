@@ -42,7 +42,6 @@ public:
     virtual int broadcast(const std::string &fromID, const std::string &message) = 0;
 
     virtual int sendTo(const std::string &connectionID, const std::string &message) = 0;
-
     virtual void disconnect(const std::string &connectionID) = 0;
 };
 
@@ -52,7 +51,6 @@ public:
     virtual ~ManagedChannel() {}
 
     virtual std::string getName() = 0;
-
     virtual std::string currentScript() = 0;
 
     // Queue a new script; it is loaded on the next beat.
@@ -62,9 +60,7 @@ public:
     virtual void addConnection(Connection *connection) = 0;
 
     virtual void doBeat() = 0;
-
     virtual int usersConnected() = 0;
-
     virtual void start() = 0;
 
     // Ask the channel to stop and wait for it.

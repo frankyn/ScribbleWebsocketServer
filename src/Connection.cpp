@@ -14,7 +14,6 @@ std::string Connection::generateID(int len) {
             "0123456789"
             "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
             "abcdefghijklmnopqrstuvwxyz";
-
     std::string id;
     for (int i = 0; i < len; ++i) {
         id += alphanum[rand() % (sizeof(alphanum) - 1)];
@@ -64,7 +63,6 @@ bool Connection::nextMessage(std::string &message) {
     if (msgLength == 0 || !protocol->packetComplete(buffer)) {
         return false;
     }
-
     std::string packet = buffer.substr(0, msgLength);
     buffer = buffer.substr(msgLength);
     message = protocol->decode(packet);
