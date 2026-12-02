@@ -66,32 +66,41 @@ void ChannelSelector::Execute() {
 void ChannelSelector::handle(int desc) {
     Log("Channel Selector: new connection");
     Connection *connection = new Connection(desc, protocols.create());
+    if (!routeAfterHandshake(connection)) {
+        connection->close();
+        delete connection;  // Protocol is freed within ~Connection()
+    }
+}
+
+bool ChannelSelector::routeAfterHandshake(Connection *connection) {
     Log("Channel Selector: waiting for handshake");
     // A client that connects and never sends must not hold this thread.
     connection->setReceiveTimeout(handshakeTimeout);
     std::string request = readHandshake(*connection);
     connection->setReceiveTimeout(std::chrono::milliseconds(0));
     Log("Channel Selector: handshake checking");
-    if (!request.empty()) {
-        Log("Channel Selector: handshake received");
-        WSAttributes attributes;
-        if (connection->handshake(request, &attributes) != 0) {
-            Log("Channel Selector: unable to find protocol");
-        } else if (!channels.exists(attributes.channel)) {
-            // Refuse before upgrading, so clients see why the connection failed.
-            Log("Channel Selector: Channel Not found: " + attributes.channel);
-            connection->send(NOT_FOUND_RESPONSE.c_str(), NOT_FOUND_RESPONSE.length());
-        } else {
-            connection->send(attributes.response.c_str(), attributes.response.length());
-            if (channels.route(attributes.channel, connection)) {
-                Log("Channel Selector: Connection sent to: " + attributes.channel);
-                return;
-            }
-            Log("Channel Selector: Channel Not found");
-        }
+    if (request.empty()) {
+        return false;
     }
-    connection->close();
-    delete connection;  // Protocol is freed within ~Connection()
+    Log("Channel Selector: handshake received");
+    WSAttributes attributes;
+    if (connection->handshake(request, &attributes) != 0) {
+        Log("Channel Selector: unable to find protocol");
+        return false;
+    }
+    if (!channels.exists(attributes.channel)) {
+        // Refuse before upgrading, so clients see why the connection failed.
+        Log("Channel Selector: Channel Not found: " + attributes.channel);
+        connection->send(NOT_FOUND_RESPONSE.c_str(), NOT_FOUND_RESPONSE.length());
+        return false;
+    }
+    connection->send(attributes.response.c_str(), attributes.response.length());
+    if (!channels.route(attributes.channel, connection)) {
+        Log("Channel Selector: Channel Not found");
+        return false;
+    }
+    Log("Channel Selector: Connection sent to: " + attributes.channel);
+    return true;
 }
 
 }  // namespace scribble
