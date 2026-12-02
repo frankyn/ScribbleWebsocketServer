@@ -72,13 +72,9 @@ private:
     void Execute() override;
 
     void readFrom(Connection *);
-
     void dispatchMessages(Connection *);
-
     void removeConnection(const std::string &connectionID);
-
     void processPendingRemovals();
-
     void rejectConnection(Connection *);
 
     int channelID;
@@ -86,12 +82,9 @@ private:
     std::string channelDBKey;
     std::string scriptFile, scriptUpdate;
     unsigned maxConnections;
-
     int eventFD;
     std::vector<epoll_event> eventsList;
-
     ScriptEngine *logicModule;
-
     std::recursive_mutex stateLock;
     std::map<std::string, Connection *> connections;
     // Disconnects requested by scripts or detected on read. Applied by the

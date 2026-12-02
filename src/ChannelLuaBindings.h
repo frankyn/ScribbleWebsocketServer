@@ -22,11 +22,8 @@ public:
 
 private:
     static int luaLog(lua_State *);
-
     static int luaBroadcast(lua_State *);
-
     static int luaSendTo(lua_State *);
-
     static int luaDisconnectUser(lua_State *);
 };
 

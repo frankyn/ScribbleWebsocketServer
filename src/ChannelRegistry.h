@@ -35,9 +35,7 @@ public:
     bool route(const std::string &channel, Connection *connection) override;
 
     void beatAll();
-
     void stopAll();
-
     int usersConnected();
 
     // Channel display names, one per line.
