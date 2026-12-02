@@ -61,7 +61,6 @@ void SocketClass::setTimeout(int desc, int sec, int usec) {
         if (setsockopt(desc, SOL_SOCKET, SO_RCVTIMEO, &timeout,
                        sizeof(timeout)) < 0)
             throw LogString("setsockopt failed");
-
         if (setsockopt(desc, SOL_SOCKET, SO_SNDTIMEO, &timeout,
                        sizeof(timeout)) < 0)
             throw LogString("setsockopt failed");

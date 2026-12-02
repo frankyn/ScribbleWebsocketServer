@@ -30,7 +30,6 @@ bool TCPListener::bind(int port) {
         try {
             //setNonBlocking(socketDesc);
             resetPort(socketDesc);
-
             info = sockaddr_in{};
             info.sin_family = AF_INET;
             info.sin_port = htons(static_cast<std::uint16_t>(portNumber));
