@@ -5,7 +5,6 @@
 namespace scribble {
 
 TCPClient::TCPClient() : isConnected(false) {
-
 }
 
 TCPClient::TCPClient(int desc) {
@@ -19,7 +18,6 @@ void *TCPClient::get_in_addr(struct sockaddr *sa) {
     if (sa->sa_family == AF_INET) {
         return &(reinterpret_cast<sockaddr_in *>(sa)->sin_addr);
     }
-
     return &(reinterpret_cast<sockaddr_in6 *>(sa)->sin6_addr);
 }
 
@@ -27,7 +25,6 @@ int TCPClient::connect(const char *ip, const char *port) {
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-
     addrinfo *found = nullptr;
     int rv = getaddrinfo(ip, port, &hints, &found);
     if (rv != 0) {
@@ -36,7 +33,6 @@ int TCPClient::connect(const char *ip, const char *port) {
     }
     // Freed on every return path.
     std::unique_ptr<addrinfo, void (*)(addrinfo *)> servinfo(found, freeaddrinfo);
-
     // loop through all the results and connect to the first we can
     for (addrinfo *p = servinfo.get(); p != nullptr; p = p->ai_next) {
         if (tcpSocket(p->ai_family, p->ai_protocol) == -1) {
@@ -48,7 +44,6 @@ int TCPClient::connect(const char *ip, const char *port) {
         }
         close();  // don't leak the socket from a failed attempt
     }
-
     Log("Socket: failed to connect");
     return 0;
 }

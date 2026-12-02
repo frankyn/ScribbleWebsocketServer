@@ -24,7 +24,7 @@ VENDORED = protocols/rfc_6455/sha1/sha1.o protocols/rfc_6455/base64/base64.o
 $(VENDORED): WARNINGS += -Wno-conversion -Wno-sign-conversion
 
 # Unit tests that need no database or network.
-TEST_SOURCES = tests/unit_core.cpp Connection.cpp ConnectionQueue.cpp Channel.cc \
+TEST_SOURCES = tests/unit_core.cpp tests/fakes.cpp Connection.cpp ConnectionQueue.cpp Channel.cc \
                ChannelRegistry.cpp ChannelSynchronizer.cpp ChannelSelector.cpp \
                Console.cpp $(COMMON) $(PROTOCOL)
 TEST_OBJECTS = $(addsuffix .o,$(basename $(TEST_SOURCES)))
@@ -53,7 +53,7 @@ clean:
 
 # Static analysis with the repo's .clang-tidy (vendored sha1/base64 skipped).
 TIDY_SOURCES = $(filter-out protocols/rfc_6455/sha1/% protocols/rfc_6455/base64/%,$(SOURCES)) \
-               tests/unit_core.cpp protocols/rfc_6455/unit_protocol.cpp \
+               tests/unit_core.cpp tests/fakes.cpp protocols/rfc_6455/unit_protocol.cpp \
                scriptloader/unit_scriptloader.cc mysql/unit_mysql.cpp
 
 tidy:
