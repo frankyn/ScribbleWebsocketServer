@@ -32,7 +32,6 @@ public:
 
 private:
     void Setup();
-
     void Execute();
 
     ConnectionQueue &queue;

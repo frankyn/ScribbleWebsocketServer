@@ -58,7 +58,6 @@ void ChannelSelector::Execute() {
 void ChannelSelector::handle(int desc) {
     Log("Channel Selector: new connection");
     Connection *connection = new Connection(desc, protocols.create());
-
     Log("Channel Selector: waiting for handshake");
     // A client that connects and never sends must not hold this thread.
     connection->setReceiveTimeout(handshakeTimeout);
@@ -80,7 +79,6 @@ void ChannelSelector::handle(int desc) {
             Log("Channel Selector: unable to find protocol");
         }
     }
-
     connection->close();
     delete connection;  // Protocol is freed within ~Connection()
 }
