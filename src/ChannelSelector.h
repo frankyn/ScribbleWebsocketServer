@@ -27,7 +27,6 @@ public:
 
 private:
     void Setup();
-
     void Execute(void *);
 
     ConnectionQueue &queue;

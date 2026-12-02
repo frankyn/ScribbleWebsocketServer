@@ -19,19 +19,16 @@ bool Server::start() {
     if (!synchronizer.sync()) {
         return false;
     }
-
     for (int i = 0; i < config.channelSelectors; ++i) {
         ChannelSelector *selector = new ChannelSelector(queue, protocols, registry);
         selector->Start();
         selectors.push_back(selector);
     }
-
     if (!listenerSocket.bind(config.port) || !listenerSocket.listen(config.connectionQueue)) {
         return false;
     }
     listenerSocket.setTimeout(listenerSocket.getSocket(), ACCEPT_TIMEOUT_SECONDS, 0);
     Log("Listener: Starting");
-
     return Start() == 1;
 }
 
@@ -43,12 +40,10 @@ void Server::stop() {
         ::shutdown(listenerSocket.getSocket(), SHUT_RDWR);
     }
     Wait();
-
     for (size_t i = 0; i < selectors.size(); ++i) {
         delete selectors[i];  // stops and joins
     }
     selectors.clear();
-
     registry.stopAll();
 }
 
@@ -60,10 +55,8 @@ void Server::Execute(void *arg) {
     while (!StopRequested()) {
         //Check for updated scripts and new channels.
         synchronizer.syncIfDue(time(NULL));
-
         //Call doBeat to tell LUA Scripts to call onBeat
         registry.beatAll();
-
         int incomingFD = listenerSocket.accept();
         if (incomingFD > 0) {
             Log("Listener: New Connection");

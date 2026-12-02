@@ -7,6 +7,7 @@
         make unit && ./tests/unit_core
 */
 #include <cassert>
+#include <chrono>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -373,12 +374,11 @@ void synchronizerSyncsAfterIntervalElapses() {
     assert(factory.created.size() == 2);
 }
 
-void selectorRoutesAfterHandshake() {
+void selectorRoutesConnectionToRequestedChannel() {
     ConnectionQueue queue;
     RFC_6455_Factory protocols;
     FakeDirectory directory;
     ChannelSelector selector(queue, protocols, directory);
-
     int fds[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
@@ -387,9 +387,39 @@ void selectorRoutesAfterHandshake() {
 
     assert(directory.routed.size() == 1);
     assert(directory.routed[0].first == "chat");
+    ::close(fds[1]);
+}
+
+void selectorAnswersHandshakeWithSwitchingProtocols() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+
     std::string response = readAll(fds[1]);
     assert(response.find("HTTP/1.1 101 Switching Protocols") == 0);
     assert(response.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
+    ::close(fds[1]);
+}
+
+void selectorRoutesNothingWhenDirectoryRejects() {
+    ConnectionQueue queue;
+    RFC_6455_Factory protocols;
+    FakeDirectory directory;
+    directory.accept = false;
+    ChannelSelector selector(queue, protocols, directory);
+    int fds[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
+
+    selector.handle(fds[0]);
+
+    assert(directory.routed.empty());
     ::close(fds[1]);
 }
 
@@ -399,14 +429,12 @@ void selectorClosesUnroutableConnections() {
     FakeDirectory directory;
     directory.accept = false;
     ChannelSelector selector(queue, protocols, directory);
-
     int fds[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
     assert(::send(fds[1], HANDSHAKE.c_str(), HANDSHAKE.size(), 0) > 0);
 
     selector.handle(fds[0]);
 
-    assert(directory.routed.empty());
     readAll(fds[1]);  // handshake response
     char byte;
     assert(::recv(fds[1], &byte, 1, 0) == 0);  // peer closed
@@ -419,7 +447,11 @@ void selectorThreadStopsPromptly() {
     FakeDirectory directory;
     ChannelSelector *selector = new ChannelSelector(queue, protocols, directory);
     selector->Start();
+    std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+
     delete selector;  // must not hang waiting for a connection
+
+    assert(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
 }
 
 void consoleRunsRegisteredCommands() {
@@ -513,7 +545,9 @@ int main() {
     RUN(synchronizerSyncsOnFirstDueCheck);
     RUN(synchronizerSkipsSyncBeforeIntervalElapses);
     RUN(synchronizerSyncsAfterIntervalElapses);
-    RUN(selectorRoutesAfterHandshake);
+    RUN(selectorRoutesConnectionToRequestedChannel);
+    RUN(selectorAnswersHandshakeWithSwitchingProtocols);
+    RUN(selectorRoutesNothingWhenDirectoryRejects);
     RUN(selectorClosesUnroutableConnections);
     RUN(selectorThreadStopsPromptly);
     RUN(consoleRunsRegisteredCommands);
