@@ -16,12 +16,10 @@ std::string Connection::generateID(int len) {
             "0123456789"
             "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
             "abcdefghijklmnopqrstuvwxyz";
-
     // One engine per thread (selectors create connections concurrently),
     // seeded from the OS so IDs differ between runs.
     thread_local std::mt19937 engine{std::random_device{}()};
     std::uniform_int_distribution<std::size_t> pick(0, sizeof(alphanum) - 2);
-
     std::string id;
     for (int i = 0; i < len; ++i) {
         id += alphanum[pick(engine)];
@@ -79,7 +77,6 @@ bool Connection::nextMessage(std::string &message) {
     if (msgLength == 0 || !protocol->packetComplete(buffer)) {
         return false;
     }
-
     std::string packet = buffer.substr(0, msgLength);
     buffer = buffer.substr(msgLength);
     message = protocol->decode(packet);
