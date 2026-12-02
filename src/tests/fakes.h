@@ -6,12 +6,14 @@
 #ifndef FAKES_HEADER
 #define FAKES_HEADER
 
+#include <atomic>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "../ChannelInterfaces.h"
 #include "../common/Logger.h"
+#include "../common/ThreadClass.h"
 
 class MemoryLogSink : public LogSink {
 public:
@@ -56,6 +58,12 @@ public:
     std::vector<FakeChannel *> created;  // owned by the registry
 };
 
+// Fails every create(), like a channel whose resources can't be set up.
+class ThrowingChannelFactory : public ChannelFactory {
+public:
+    ManagedChannel *create(const ChannelRecord &);
+};
+
 class FakeChannelSource : public ChannelSource {
 public:
     FakeChannelSource() : available(true) {}
@@ -79,6 +87,21 @@ public:
     // `routed`; tests set it false to act as a directory with no such channel.
     bool accept;
     std::vector<std::pair<std::string, Connection *> > routed;
+};
+
+// Counts Setup() calls and Execute() loop iterations.
+class CountingThread : public ThreadClass {
+public:
+    CountingThread() : setups(0), loops(0) {}
+
+    ~CountingThread() { RequestStop(); Wait(); }
+
+    std::atomic<int> setups, loops;
+
+private:
+    void Setup() { ++setups; }
+
+    void Execute();
 };
 
 #endif

@@ -6,11 +6,13 @@
     Build and run from src/:
         make unit && ./tests/unit_core
 */
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <iostream>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -41,9 +43,70 @@ static std::string readAll(int fd) {
     return n > 0 ? std::string(buffer, n) : std::string();
 }
 
+// A fixed point on the synchronizer's clock, `seconds` after its epoch.
+static ChannelSynchronizer::Clock::time_point at(int seconds) {
+    return ChannelSynchronizer::Clock::time_point(std::chrono::seconds(seconds));
+}
+
 #define RUN(test) do { test(); std::cout << "PASS " #test << std::endl; } while (0)
 
 // ---- Tests ---------------------------------------------------------------
+
+void threadStartRunsSetupThenExecute() {
+    CountingThread worker;
+
+    bool started = worker.Start();
+    while (worker.loops == 0) {
+        std::this_thread::yield();
+    }
+
+    assert(started);
+    assert(worker.setups == 1);
+}
+
+void threadStartFailsWhileRunning() {
+    CountingThread worker;
+    worker.Start();
+
+    bool startedAgain = worker.Start();
+
+    assert(!startedAgain);
+}
+
+void threadStopsWhenRequested() {
+    CountingThread worker;
+    worker.Start();
+
+    worker.RequestStop();
+    worker.Wait();
+
+    assert(!worker.IsRunning());
+}
+
+void threadSecondWaitIsNoOp() {
+    CountingThread worker;
+    worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    worker.Wait();
+
+    assert(!worker.IsRunning());
+}
+
+void threadCanStartAgainAfterStopping() {
+    CountingThread worker;
+    worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    bool restarted = worker.Start();
+    worker.RequestStop();
+    worker.Wait();
+
+    assert(restarted);
+    assert(worker.setups == 2);
+}
 
 void connectionQueueHandsOffInOrder() {
     ConnectionQueue queue;
@@ -129,7 +192,7 @@ void connectionJoinsFragmentsIntoOneMessage() {
     Connection connection(fds[0], new RFC_6455());
     std::string message;
     // Fragments ending in a final frame decode as one message.
-    connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 13));
+    connection.appendIncoming(std::string("\x01\x02He\x01\x01l\x81\x02lo", 11));
 
     bool delivered = connection.nextMessage(message);
 
@@ -265,7 +328,7 @@ void synchronizerStartsNewChannels() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
     source.put(1, "Chat", "chat", "v1");
 
     bool synced = sync.sync();
@@ -280,7 +343,7 @@ void synchronizerLeavesUnchangedScriptAlone() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
     source.put(1, "Chat", "chat", "v1");
     sync.sync();
 
@@ -295,7 +358,7 @@ void synchronizerQueuesChangedScriptOnExistingChannel() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
     source.put(1, "Chat", "chat", "v1");
     sync.sync();
     source.records[0].script = "v2";
@@ -310,7 +373,7 @@ void synchronizerAddsChannelsThatAppearLater() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
     source.put(1, "Chat", "chat", "v1");
     sync.sync();
     source.put(2, "Draw", "draw", "d1");
@@ -325,7 +388,7 @@ void synchronizerReportsUnreadableSource() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
     source.available = false;
 
     bool synced = sync.sync();
@@ -337,10 +400,10 @@ void synchronizerSyncsOnFirstDueCheck() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
     source.put(1, "Chat", "chat", "v1");
 
-    bool synced = sync.syncIfDue(1000);
+    bool synced = sync.syncIfDue(at(1000));
 
     assert(synced);
     assert(factory.created.size() == 1);
@@ -350,12 +413,12 @@ void synchronizerSkipsSyncBeforeIntervalElapses() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
     source.put(1, "Chat", "chat", "v1");
-    sync.syncIfDue(1000);
+    sync.syncIfDue(at(1000));
     source.put(2, "Draw", "draw", "d1");
 
-    sync.syncIfDue(1010);  // too soon
+    sync.syncIfDue(at(1010));  // too soon
 
     assert(factory.created.size() == 1);
 }
@@ -364,14 +427,27 @@ void synchronizerSyncsAfterIntervalElapses() {
     FakeChannelSource source;
     FakeChannelFactory factory;
     ChannelRegistry registry;
-    ChannelSynchronizer sync(source, factory, registry, 30);
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
     source.put(1, "Chat", "chat", "v1");
-    sync.syncIfDue(1000);
+    sync.syncIfDue(at(1000));
     source.put(2, "Draw", "draw", "d1");
 
-    sync.syncIfDue(1031);
+    sync.syncIfDue(at(1031));
 
     assert(factory.created.size() == 2);
+}
+
+void synchronizerSkipsChannelsThatFailToCreate() {
+    FakeChannelSource source;
+    ThrowingChannelFactory factory;
+    ChannelRegistry registry;
+    ChannelSynchronizer sync(source, factory, registry, std::chrono::seconds(30));
+    source.put(1, "Chat", "chat", "v1");
+
+    bool synced = sync.sync();
+
+    assert(synced);  // the source was read; the bad channel is skipped
+    assert(registry.size() == 0);
 }
 
 void selectorRoutesConnectionToRequestedChannel() {
@@ -386,7 +462,8 @@ void selectorRoutesConnectionToRequestedChannel() {
     selector.handle(fds[0]);
 
     assert(directory.routed.size() == 1);
-    assert(directory.routed[0].first == "chat");
+    const auto &[channel, connection] = directory.routed[0];
+    assert(channel == "chat");
     ::close(fds[1]);
 }
 
@@ -520,6 +597,11 @@ int main() {
     Logger::Instance()->setSink(&quiet);
     RUN(loggerWritesToInjectedSink);
     Logger::Instance()->setSink(&quiet);
+    RUN(threadStartRunsSetupThenExecute);
+    RUN(threadStartFailsWhileRunning);
+    RUN(threadStopsWhenRequested);
+    RUN(threadSecondWaitIsNoOp);
+    RUN(threadCanStartAgainAfterStopping);
     RUN(connectionQueueHandsOffInOrder);
     RUN(connectionQueuePopTimesOutWhenEmpty);
     RUN(connectionQueueWakesWaitingConsumer);
@@ -545,6 +627,7 @@ int main() {
     RUN(synchronizerSyncsOnFirstDueCheck);
     RUN(synchronizerSkipsSyncBeforeIntervalElapses);
     RUN(synchronizerSyncsAfterIntervalElapses);
+    RUN(synchronizerSkipsChannelsThatFailToCreate);
     RUN(selectorRoutesConnectionToRequestedChannel);
     RUN(selectorAnswersHandshakeWithSwitchingProtocols);
     RUN(selectorRoutesNothingWhenDirectoryRejects);

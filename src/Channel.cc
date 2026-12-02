@@ -1,10 +1,17 @@
 #include <algorithm>
-#include <cassert>
 #include <cerrno>
+#include <system_error>
 #include <unistd.h>
 #include "Channel.h"
 
 typedef std::lock_guard<std::recursive_mutex> StateGuard;
+
+namespace {
+    // Text for the current errno, without C's strerror().
+    std::string errnoMessage() {
+        return std::generic_category().message(errno);
+    }
+}
 
 Channel::Channel(const ChannelRecord &record, ScriptEngine *script,
                  unsigned maxConnections)
@@ -17,8 +24,11 @@ Channel::Channel(const ChannelRecord &record, ScriptEngine *script,
           logicModule(script) {
     // Created here rather than on the channel thread so connections can be
     // added as soon as the channel exists.
-    eventFD = epoll_create(10);
-    assert(eventFD != -1);
+    eventFD = epoll_create1(0);
+    if (eventFD == -1) {
+        delete logicModule;
+        throw std::system_error(errno, std::generic_category(), "epoll_create1");
+    }
 }
 
 Channel::~Channel() {
@@ -40,7 +50,7 @@ void Channel::start() {
         logicModule->loadText(this->scriptFile);
         logicModule->call("init");
     }
-    ThreadClass::Start(this);
+    ThreadClass::Start();
 }
 
 void Channel::stop() {
@@ -66,20 +76,22 @@ void Channel::updateScript(const std::string &script) {
 void Channel::Setup() {
 }
 
-void Channel::Execute(void *arg) {
+void Channel::Execute() {
     Log("Channel " + this->name + " ready...");
     while (!StopRequested()) {
         int eventsOccuring = epoll_wait(eventFD, &eventsList[0], eventsList.size(), 30);
-        if (eventsOccuring == -1 && errno == EINTR) {
-            continue;
+        if (eventsOccuring == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+            Log("Channel " + this->name + " stopped: epoll_wait failed: " + errnoMessage());
+            return;
         }
-        // error occured...
-        assert(eventsOccuring != -1);
         // Removals requested from onBeat/onConnect are also applied here
         // when no file descriptor became ready.
         StateGuard guard(stateLock);
         for (int ce = 0; ce < eventsOccuring; ++ce) {
-            readFrom((Connection *) eventsList[ce].data.ptr);
+            readFrom(static_cast<Connection *>(eventsList[ce].data.ptr));
         }
         processPendingRemovals();
     }
@@ -176,11 +188,15 @@ void Channel::addConnection(Connection *conn) {
         rejectConnection(conn);
         return;
     }
-    epoll_event ev;
+    epoll_event ev{};
     ev.events = EPOLLIN | EPOLLET;
-    ev.data.ptr = (void *) conn;
-    int ret_val = epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev);
-    assert(ret_val != -1);
+    ev.data.ptr = conn;
+    if (epoll_ctl(eventFD, EPOLL_CTL_ADD, conn->getSocket(), &ev) == -1) {
+        Log(getName() + ": unable to watch connection: " + errnoMessage());
+        conn->close();
+        delete conn;
+        return;
+    }
     connections.insert(std::pair<std::string, Connection *>(conn->getID(), conn));
     SLArg args;
     args.push_back(conn->getID());

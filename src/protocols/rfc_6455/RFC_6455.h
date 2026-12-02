@@ -1,6 +1,3 @@
-#include <cstdio>
-#include <cstring>
-#include <fcntl.h>
 #include "../WSProtocol.h"
 #include "./sha1/sha1.h"
 #include "./base64/base64.h"

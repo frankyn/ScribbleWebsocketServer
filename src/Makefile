@@ -1,12 +1,13 @@
 CXX = g++
-CXXFLAGS = -Wall -g -std=c++11 -pthread
+# Threads use std::jthread (C++20); GCC still needs -pthread to link it.
+CXXFLAGS = -Wall -g -std=c++20 -pthread
 LDLIBS = -pthread -llua5.1 -lmysqlclient
 EXECUTABLE = Scribble
 
 COMMON = common/Logger.cpp common/SocketClass.cpp common/TCPClient.cpp \
          common/TCPListener.cpp common/ThreadClass.cpp
 PROTOCOL = protocols/rfc_6455/RFC_6455.cpp protocols/rfc_6455/sha1/sha1.cpp \
-           protocols/rfc_6455/base64/base64.c
+           protocols/rfc_6455/base64/base64.cpp
 SCRIPTING = scriptloader/ScriptLoader.cc
 STORAGE = mysql/MySQL.cpp
 CORE = Connection.cpp ConnectionQueue.cpp Channel.cc ChannelRegistry.cpp \
@@ -38,9 +39,6 @@ tests/unit_core: $(TEST_OBJECTS)
 %.o: %.cc
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-# base64.c is C++ (it uses std::string).
-%.o: %.c
-	$(CXX) $(CXXFLAGS) -x c++ -c $< -o $@
 
 clean:
 	rm -f $(OBJECTS) $(TEST_OBJECTS) $(EXECUTABLE) tests/unit_core

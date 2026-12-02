@@ -27,7 +27,7 @@ public:
 
 private:
     void Setup();
-    void Execute(void *);
+    void Execute();
 
     ConnectionQueue &queue;
     WSProtocolFactory &protocols;

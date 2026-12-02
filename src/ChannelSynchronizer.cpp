@@ -1,16 +1,17 @@
+#include <exception>
 #include "ChannelSynchronizer.h"
 #include "./common/Logger.h"
 
 ChannelSynchronizer::ChannelSynchronizer(ChannelSource &source,
                                          ChannelFactory &factory,
                                          ChannelRegistry &registry,
-                                         int intervalSeconds)
+                                         std::chrono::seconds interval)
         : source(source), factory(factory), registry(registry),
-          intervalSeconds(intervalSeconds), lastSync(0) {
+          interval(interval) {
 }
 
-bool ChannelSynchronizer::syncIfDue(time_t now) {
-    if (lastSync != 0 && difftime(now, lastSync) <= intervalSeconds) {
+bool ChannelSynchronizer::syncIfDue(Clock::time_point now) {
+    if (lastSync && now - *lastSync <= interval) {
         return true;
     }
     lastSync = now;
@@ -18,16 +19,15 @@ bool ChannelSynchronizer::syncIfDue(time_t now) {
 }
 
 bool ChannelSynchronizer::sync() {
-    if (lastSync == 0) {
-        lastSync = time(NULL);
+    if (!lastSync) {
+        lastSync = Clock::now();
     }
     std::vector<ChannelRecord> records;
     if (!source.loadAll(records)) {
         Log("Listener: unable to load channels");
         return false;
     }
-    for (size_t i = 0; i < records.size(); ++i) {
-        const ChannelRecord &record = records[i];
+    for (const ChannelRecord &record : records) {
         ManagedChannel *existing = registry.find(record.channel);
         if (existing) {
             if (existing->currentScript() != record.script) {
@@ -36,7 +36,13 @@ bool ChannelSynchronizer::sync() {
             }
             continue;
         }
-        ManagedChannel *channel = factory.create(record);
+        ManagedChannel *channel = nullptr;
+        try {
+            channel = factory.create(record);
+        } catch (const std::exception &e) {
+            Log("Listener: unable to create channel " + record.channel + ": " + e.what());
+            continue;
+        }
         channel->start();
         registry.add(record.channel, channel);
     }

@@ -1,5 +1,9 @@
 #include "fakes.h"
 
+#include <chrono>
+#include <stdexcept>
+#include <thread>
+
 #include "../Connection.h"
 
 FakeChannel::~FakeChannel() {
@@ -12,6 +16,10 @@ ManagedChannel *FakeChannelFactory::create(const ChannelRecord &record) {
     FakeChannel *channel = new FakeChannel(record);
     created.push_back(channel);
     return channel;
+}
+
+ManagedChannel *ThrowingChannelFactory::create(const ChannelRecord &) {
+    throw std::runtime_error("no epoll for you");
 }
 
 bool FakeChannelSource::loadAll(std::vector<ChannelRecord> &out) {
@@ -40,4 +48,11 @@ bool FakeDirectory::route(const std::string &channel, Connection *connection) {
     }
     routed.push_back(std::make_pair(channel, connection));
     return true;
+}
+
+void CountingThread::Execute() {
+    while (!StopRequested()) {
+        ++loops;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
 }

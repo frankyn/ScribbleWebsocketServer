@@ -1,55 +1,42 @@
 #include "ThreadClass.h"
-#include <cstring>
+#include <system_error>
 
-ThreadClass::ThreadClass()
-        : argument(NULL), started(false), running(false), stopRequested(false) {
-    pthread_attr_init(&threadAttributes);
-    pthread_attr_setdetachstate(&threadAttributes, PTHREAD_CREATE_JOINABLE);
-}
-
-ThreadClass::~ThreadClass() {
-    pthread_attr_destroy(&threadAttributes);
-}
-
-int ThreadClass::Start(void *arg) {
-    if (started) {
-        return 0;
+bool ThreadClass::Start() {
+    if (thread.joinable()) {
+        return false;
     }
-    argument = arg;
-    stopRequested = false;
-    int err = pthread_create(&threadID, &threadAttributes, EntryPoint, (void *) this);
-    if (err != 0) {
-        Log("Thread: unable to start thread: " + std::string(strerror(err)));
-        return 0;
+    try {
+        thread = std::jthread([this](std::stop_token token) { Run(token); });
+    } catch (const std::system_error &e) {
+        Log("Thread: unable to start thread: " + std::string(e.what()));
+        return false;
     }
-    started = true;
-    return 1;
+    return true;
 }
 
 void ThreadClass::Wait() {
-    if (started) {
-        pthread_join(threadID, 0);
-        started = false;
+    if (thread.joinable() && thread.get_id() != std::this_thread::get_id()) {
+        thread.join();
     }
 }
 
 void ThreadClass::RequestStop() {
-    stopRequested = true;
+    thread.request_stop();
 }
 
 bool ThreadClass::StopRequested() const {
-    return stopRequested;
+    return stopToken.stop_requested();
 }
 
 bool ThreadClass::IsRunning() const {
     return running;
 }
 
-void *ThreadClass::EntryPoint(void *threadObject) {
-    ThreadClass *self = (ThreadClass *) threadObject;
-    self->running = true;
-    self->Setup();
-    self->Execute(self->argument);
-    self->running = false;
-    return NULL;
+void ThreadClass::Run(std::stop_token token) {
+    // Stored by the worker thread itself, which is the only reader.
+    stopToken = token;
+    running = true;
+    Setup();
+    Execute();
+    running = false;
 }
