@@ -27,8 +27,19 @@ trying the server end to end. No build step and no dependencies.
 
 The server address and channel can be set in the page or in the URL:
 `index.html?server=ws://localhost:1035&channel=scribblechat_channel`. Add
-`&autotest=1` to run the self-test as soon as the page loads; the result is in
-`#summary`'s `data-status` (`pass` or `fail`), which makes headless runs easy.
+`&autotest=1` to run the self-test as soon as the page loads.
+
+## Run the self-test headlessly
+
+```bash
+node examples/chat/run-selftest.mjs ws://localhost:1035 scribblechat_channel [screenshot.png]
+```
+
+It opens the page in headless Chrome, prints each check, and exits non-zero
+if any fail. It needs Node 22+ and Chrome or Chromium (set `CHROME_PATH` if
+it isn't found), and no npm packages. The `End-to-end tests` GitHub Actions
+workflow (`.github/workflows/e2e.yml`) runs it on every pull request against
+a freshly built server, after the unit tests and `tests/e2e.py`.
 
 ## What the self-test checks
 
@@ -57,3 +68,4 @@ so those cases are covered by the server's own tests, not this page.
 | `scribble.js` | Shared helpers: channel URLs and a promise-based test client |
 | `chat.js` | Manual chat |
 | `selftest.js` | Self-test checks and runner |
+| `run-selftest.mjs` | Runs the self-test in headless Chrome (used by CI) |
