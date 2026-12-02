@@ -67,6 +67,17 @@ size_t RecordingScript::count(const std::string &function) {
     return n;
 }
 
+std::vector<std::string> RecordingScript::connected() {
+    std::lock_guard<std::mutex> guard(lock);
+    std::vector<std::string> out;
+    for (const std::string &line : calls) {
+        if (line.starts_with("onConnect|")) {
+            out.push_back(line.substr(10));
+        }
+    }
+    return out;
+}
+
 std::vector<std::string> RecordingScript::messages() {
     std::lock_guard<std::mutex> guard(lock);
     std::vector<std::string> out;

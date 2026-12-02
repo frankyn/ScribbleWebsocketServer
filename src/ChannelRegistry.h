@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 #include "ChannelInterfaces.h"
 
 namespace scribble {
@@ -35,6 +36,7 @@ public:
 
     // ChannelDirectory
     bool exists(const std::string &channel) override;
+    bool hasRoom(const std::string &channel) override;
     bool route(const std::string &channel, std::unique_ptr<Connection> &connection) override;
 
     void beatAll();
@@ -48,6 +50,11 @@ public:
 
 private:
     using ChannelMap = std::map<std::string, std::unique_ptr<ManagedChannel>>;
+
+    // The channels, copied under the lock. Channels are never removed while
+    // the registry lives, so the pointers stay valid after it is released.
+    std::vector<ManagedChannel *> snapshot();
+
     std::mutex lock;
     ChannelMap channels;
 };
