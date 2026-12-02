@@ -24,11 +24,8 @@
 class ThreadClass {
 public:
     ThreadClass() = default;
-
     virtual ~ThreadClass() = default;
-
     ThreadClass(const ThreadClass &) = delete;
-
     ThreadClass &operator=(const ThreadClass &) = delete;
 
     // Starts the thread. Returns false if it is already started or could not
@@ -36,9 +33,7 @@ public:
     bool Start();
 
     void Wait();
-
     void RequestStop();
-
     bool IsRunning() const;
 
 protected:
@@ -46,7 +41,6 @@ protected:
     bool StopRequested() const;
 
     virtual void Setup() = 0;
-
     virtual void Execute() = 0;
 
 private:

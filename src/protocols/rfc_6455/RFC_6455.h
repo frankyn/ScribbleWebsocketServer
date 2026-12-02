@@ -13,7 +13,6 @@
 class RFC_6455 : public WSProtocol {
 public:
     RFC_6455();
-
     ~RFC_6455();
 
     // WSHandshake
@@ -23,16 +22,13 @@ public:
     unsigned long packetRealLength(const std::string);
 
     int packetComplete(const std::string input);
-
     std::string decode(const std::string input);
-
     std::string encode(const std::string input);
 
     // RFC 6455 frame helpers
     void packetLength(const std::string input, WSPacketLength *);
 
     int packetFragmented(const std::string input);
-
     int hasMask(const std::string input);
 };
 

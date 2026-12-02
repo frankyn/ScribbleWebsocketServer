@@ -1,6 +1,5 @@
 #include "MySQL.h"
 
-
 MySQL::MySQL() {
     isOpenDB = false;
     affectedRows = 0;
@@ -28,7 +27,6 @@ bool MySQL::connect(std::string host, std::string username,
     }
 
     return false;
-
 }
 
 void MySQL::disconnect() {
