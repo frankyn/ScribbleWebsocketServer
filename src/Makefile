@@ -18,7 +18,7 @@ SOURCES = main.cpp $(CORE) $(COMMON) $(PROTOCOL) $(SCRIPTING) $(STORAGE)
 OBJECTS = $(addsuffix .o,$(basename $(SOURCES)))
 
 # Unit tests that need no database or network.
-TEST_SOURCES = tests/unit_core.cpp Connection.cpp ConnectionQueue.cpp \
+TEST_SOURCES = tests/unit_core.cpp Connection.cpp ConnectionQueue.cpp Channel.cc \
                ChannelRegistry.cpp ChannelSynchronizer.cpp ChannelSelector.cpp \
                Console.cpp $(COMMON) $(PROTOCOL)
 TEST_OBJECTS = $(addsuffix .o,$(basename $(TEST_SOURCES)))

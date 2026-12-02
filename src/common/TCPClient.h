@@ -13,7 +13,7 @@ public:
 
     int connect(const char *, const char *);
 
-    int recv(void *, size_t len);
+    int recv(void *, size_t len, int flags = 0);
 
     int send(const void *, size_t len);
 

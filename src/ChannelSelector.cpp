@@ -1,13 +1,40 @@
+#include <cerrno>
 #include "ChannelSelector.h"
 #include "Connection.h"
 
 // How long a selector waits for a socket before re-checking for shutdown.
 static const int QUEUE_POLL_MS = 500;
 
+// Larger opening requests are rejected.
+static const size_t MAX_HANDSHAKE_BYTES = 8192;
+
 ChannelSelector::ChannelSelector(ConnectionQueue &queue,
                                  WSProtocolFactory &protocols,
-                                 ChannelDirectory &channels)
-        : queue(queue), protocols(protocols), channels(channels) {
+                                 ChannelDirectory &channels,
+                                 std::chrono::milliseconds handshakeTimeout)
+        : queue(queue), protocols(protocols), channels(channels),
+          handshakeTimeout(handshakeTimeout) {
+}
+
+// Reads the client's HTTP upgrade request up to the blank line that ends
+// its headers. Returns an empty string on timeout, error or oversize input.
+static std::string readHandshake(Connection &connection) {
+    std::string request;
+    char buffer[1024];
+    while (request.find("\r\n\r\n") == std::string::npos) {
+        if (request.size() > MAX_HANDSHAKE_BYTES) {
+            return std::string();
+        }
+        int bytes = connection.recv(buffer, sizeof(buffer));
+        if (bytes < 0 && errno == EINTR) {
+            continue;
+        }
+        if (bytes <= 0) {
+            return std::string();  // closed, error, or receive timeout
+        }
+        request.append(buffer, bytes);
+    }
+    return request;
 }
 
 ChannelSelector::~ChannelSelector() {
@@ -33,14 +60,16 @@ void ChannelSelector::handle(int desc) {
     Connection *connection = new Connection(desc, protocols.create());
 
     Log("Channel Selector: waiting for handshake");
-    char buffer[1024];
-    int bytes = connection->recv(buffer, sizeof(buffer));
+    // A client that connects and never sends must not hold this thread.
+    connection->setReceiveTimeout(handshakeTimeout);
+    std::string request = readHandshake(*connection);
+    connection->setReceiveTimeout(std::chrono::milliseconds(0));
 
     Log("Channel Selector: handshake checking");
-    if (bytes > 0) {
+    if (!request.empty()) {
         Log("Channel Selector: handshake received");
         WSAttributes attributes;
-        if (connection->handshake(std::string(buffer, bytes), &attributes) == 0) {
+        if (connection->handshake(request, &attributes) == 0) {
             connection->send(attributes.response.c_str(), attributes.response.length());
             if (channels.route(attributes.channel, connection)) {
                 Log("Channel Selector: Connection sent to: " + attributes.channel);

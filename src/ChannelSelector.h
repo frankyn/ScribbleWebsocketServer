@@ -1,3 +1,4 @@
+#include <chrono>
 #include "./common/ThreadClass.h"
 #include "./protocols/WSProtocol.h"
 #include "ChannelInterfaces.h"
@@ -17,8 +18,12 @@
 
 class ChannelSelector : public ThreadClass {
 public:
+    // A client that has not sent a complete opening request within
+    // `handshakeTimeout` is disconnected, so idle sockets cannot tie up
+    // the selector threads.
     ChannelSelector(ConnectionQueue &queue, WSProtocolFactory &protocols,
-                    ChannelDirectory &channels);
+                    ChannelDirectory &channels,
+                    std::chrono::milliseconds handshakeTimeout = std::chrono::seconds(10));
 
     ~ChannelSelector();
 
@@ -33,6 +38,7 @@ private:
     ConnectionQueue &queue;
     WSProtocolFactory &protocols;
     ChannelDirectory &channels;
+    std::chrono::milliseconds handshakeTimeout;
 };
 
 #endif
