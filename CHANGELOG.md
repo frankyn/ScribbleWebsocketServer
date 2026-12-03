@@ -11,6 +11,11 @@ its version.
   path clients use, `ws://host:port/<id>`) with its display name in
   brackets, instead of the display name only (#64).
 
+### Tests and CI
+- The end-to-end suite moved from `tests/e2e.py` to `internal/tests/e2e.py`.
+  `internal/` holds tooling for developing and testing the server, not
+  part of the server itself (#66).
+
 ## v2.0.0
 
 Changes since v1.2.0. The server's core was rewritten in this period, so
