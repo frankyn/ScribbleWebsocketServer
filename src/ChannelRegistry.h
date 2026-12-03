@@ -43,7 +43,8 @@ public:
     void stopAll();
     int usersConnected();
 
-    // Channel display names, one per line.
+    // One line per channel: the key clients connect with, then the display
+    // name in brackets, e.g. "scribblechat_channel (ScribbleChat)".
     std::string names();
 
     size_t size();

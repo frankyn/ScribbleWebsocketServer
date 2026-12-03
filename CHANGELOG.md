@@ -6,7 +6,10 @@ its version.
 
 ## Unreleased
 
-Nothing yet.
+### Behaviour changes
+- The console's `channels` command shows each channel's connect ID (the
+  path clients use, `ws://host:port/<id>`) with its display name in
+  brackets, instead of the display name only (#64).
 
 ## v2.0.0
 

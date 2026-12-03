@@ -54,7 +54,7 @@ $ ./Scribble
 console:
 	help - list of commands
 	connected - connected user count
-	channels - list of channels
+	channels - list of channels: connect ID (display name)
 	quit - exit program
 ```
 

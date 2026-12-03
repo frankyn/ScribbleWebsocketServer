@@ -78,7 +78,7 @@ std::string ChannelRegistry::names() {
     Guard guard(lock);
     std::string ret;
     for (auto &[key, channel] : channels) {
-        ret += channel->getName() + "\n";
+        ret += key + " (" + channel->getName() + ")\n";
     }
     return ret;
 }
