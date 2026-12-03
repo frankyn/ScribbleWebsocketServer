@@ -1,6 +1,6 @@
 """End-to-end WebSocket checks against a running Scribble server.
 
-Usage: python3 tests/e2e.py [PORT] [CHANNEL]
+Usage: python3 src/tests/e2e.py [PORT] [CHANNEL]
 Defaults: port 1035 and the sample channel from src/config/scribble.sql,
 whose script broadcasts messages and "User disconnected", and answers
 "/beats" with the number of heartbeats (onBeat calls) so far.

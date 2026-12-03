@@ -66,16 +66,16 @@ which kind of test broke:
 | Workflow | File | Runs |
 |---|---|---|
 | Unit tests | `.github/workflows/unit-tests.yml` | every binary from `make unit` (`unit_core`, Lua bindings, script loader, MySQL) |
-| End-to-end tests | `.github/workflows/e2e.yml` | builds the server, then `tests/e2e.py` and the browser self-test against it |
+| End-to-end tests | `.github/workflows/e2e.yml` | builds the server, then `src/tests/e2e.py` and the browser self-test against it |
 
 # End-to-end tests
 
-`tests/e2e.py` checks a running server over real sockets, using only the
+`src/tests/e2e.py` checks a running server over real sockets, using only the
 Python 3 standard library. Start the server with the sample channel loaded,
 then:
 
 ```
-$ python3 tests/e2e.py 1035 scribblechat_channel
+$ python3 src/tests/e2e.py 1035 scribblechat_channel
 ```
 
 It covers the handshake (including one split mid-header), 16/64-bit lengths,
