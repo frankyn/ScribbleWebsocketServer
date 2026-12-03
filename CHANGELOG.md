@@ -12,8 +12,9 @@ its version.
   brackets, instead of the display name only (#64).
 
 ### Tests and CI
-- The end-to-end suite moved from `tests/e2e.py` to `src/tests/e2e.py`, next
-  to the unit tests; the root `tests/` folder is gone (#66).
+- The end-to-end suite moved from `tests/e2e.py` to `internal/tests/e2e.py`.
+  `internal/` holds tooling for developing and testing the server, not
+  part of the server itself (#66).
 
 ## v2.0.0
 
